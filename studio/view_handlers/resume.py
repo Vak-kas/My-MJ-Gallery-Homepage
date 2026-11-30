@@ -1,36 +1,59 @@
-"""이력서·목표 직무 (Profile › Resume).
+"""이력서·자기소개서 (Profile › Resume).
 
-모두 관리자(superuser)만. 공개 화면·API 어디에도 쓰지 않는다.
-- 이력서 파일은 nginx 가 서빙하지 않는 private_media/ 에 두고 이 뷰가 권한을 확인한 뒤 내려 줌
-- 응답은 no-store · noindex (브라우저·프록시에 남지 않게)
-- 목표 직무마다 '필요한 것'을 할 일 목록으로 관리. AI 추천은 누를 때만 부르고 결과는 고른 것만 저장
+자주 나오는 문항(자기소개·지원동기·성격의 장단점 …)이 미리 목록에 있고, 문항마다 글을 써서 저장해 둔다.
+내가 만든 문항도 더할 수 있고, PDF 같은 파일도 올려 둘 수 있다.
+Studio 는 관리자만 들어오고, 응답은 no-store · noindex. 파일은 nginx 가 서빙하지 않는 private_media/ 에 둠.
 """
 
-import json
 import os
 from functools import wraps
 
 from django.contrib import messages
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from studio.models import (
-    Activity, Award, BasicInfo, Certification, Education, Internship, Leadership, Project, Publication, Research,
-    ResumeFile, ResumeNote, RoleTodo, Skill, TargetRole, Teaching,
-)
-from tools import ai
+from studio.models import ResumeAnswer, ResumeFile
 
-from .common import admin_view, get_next_order
+from .common import admin_view
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 ALLOWED_EXT = {".pdf", ".doc", ".docx", ".hwp", ".hwpx", ".txt", ".md", ".png", ".jpg", ".jpeg"}
-MAX_ROLES = 40
-MAX_TODOS_PER_ROLE = 60
-CATEGORIES = {key for key, _ in RoleTodo.CATEGORY_CHOICES}
-STATUSES = {key for key, _ in TargetRole.STATUS_CHOICES}
+MAX_TEXT = 20000
+MAX_CUSTOM = 60
+
+# (key, 묶음, 문항, 쓸 때 참고, 흔한 글자 수)
+PRESETS = [
+    ("intro-line", "resume", "한 줄 소개", "이력서 맨 위에 넣는 한두 문장. 무엇을 하는 사람이고 무엇을 하고 싶은지", 100),
+    ("education", "resume", "학력 사항", "학교·전공·기간·학점, 주요 수강 과목, 졸업 논문 주제", None),
+    ("research", "resume", "연구 경험", "연구실·과제 이름, 내가 맡은 부분, 쓴 방법과 결과(논문·특허), 기간", None),
+    ("experience", "resume", "경력·인턴", "회사·부서·기간, 한 일과 성과를 숫자로", None),
+    ("projects", "resume", "프로젝트", "무엇을 왜 만들었는지, 내 역할, 쓴 기술, 결과와 배운 점", None),
+    ("skills", "resume", "보유 기술", "언어·도구·장비를 '어디에 써 봤는지'와 함께 (예: USRP — OFDM 송수신 실험)", None),
+    ("certs", "resume", "자격·어학", "자격증, 어학 성적(점수·취득일·유효기간)", None),
+    ("awards", "resume", "수상·대외활동", "대회·수상·학회 발표·봉사·동아리", None),
+    ("military", "resume", "병역·기타", "병역 사항, 보훈·장애 여부 등 지원서에 적는 것", None),
+    ("self-intro", "essay", "자기소개", "나는 어떤 사람인지. 강점 하나와 그걸 보여 주는 경험 하나로", 700),
+    ("growth", "essay", "성장 과정", "지금의 나를 만든 계기나 환경. 사건 → 내 선택 → 달라진 점", 700),
+    ("motivation", "essay", "지원 동기", "왜 이 회사·이 직무인지. 회사가 하는 일과 내 경험이 만나는 지점", 700),
+    ("personality", "essay", "성격의 장단점", "장점은 경험으로, 단점은 고치려고 한 노력과 함께", 700),
+    ("aspiration", "essay", "입사 후 포부", "1년 차·3년 차·10년 차에 하고 싶은 일을 구체적으로", 700),
+    ("competency", "essay", "직무 역량 (전공·연구)", "이 직무에 필요한 역량과 그걸 쌓은 과정. 과목·연구·프로젝트", 1000),
+    ("problem", "essay", "가장 어려웠던 문제와 해결", "상황 → 원인 분석 → 내가 한 일 → 결과 (숫자가 있으면 넣기)", 1000),
+    ("teamwork", "essay", "협업·갈등 경험", "팀에서 생긴 갈등이나 어려움, 내 역할, 어떻게 풀었는지", 700),
+    ("challenge", "essay", "도전·실패 경험", "목표를 높게 잡았던 일이나 실패한 일, 거기서 배운 것", 700),
+    ("leadership", "essay", "리더십 경험", "사람들을 이끌거나 먼저 나서서 바꾼 일", 700),
+    ("strength", "essay", "나만의 강점 (차별점)", "다른 지원자와 다른 점. 근거가 되는 결과물", 500),
+    ("research-summary", "essay", "연구 내용 요약 (석사)", "연구 배경 → 문제 → 방법 → 결과 → 의의. 비전공자도 알아듣게", 1000),
+    ("values", "essay", "가치관·직업관", "일할 때 중요하게 여기는 것과 그렇게 된 이유", 500),
+    ("one-minute", "interview", "1분 자기소개 (면접)", "소리 내어 1분 — 300자쯤. 이름·강점·경험 하나·포부", 300),
+    ("last-word", "interview", "마지막으로 하고 싶은 말", "짧게. 준비한 것 중 못 한 이야기나 의지", 200),
+    ("questions", "interview", "회사에 하고 싶은 질문", "팀이 하는 일, 신입이 맡는 일, 성장 기회에 대한 질문 두세 개", None),
+    ("weakness-qna", "interview", "예상 질문과 답 (약점·공백기 등)", "물어볼 것 같은 곤란한 질문과 내 답", None),
+]
+PRESET_BY_KEY = {p[0]: p for p in PRESETS}
+GROUPS = [key for key, _ in ResumeAnswer.GROUP_CHOICES]
+GROUP_LABELS = dict(ResumeAnswer.GROUP_CHOICES)
 
 
 def private_view(view_func):
@@ -46,81 +69,107 @@ def private_view(view_func):
     return admin_view(wrapped)
 
 
-def _back():
-    return redirect("studio:profile_resume")
+def _back(anchor=""):
+    return redirect(f"/studio/profile/resume/{anchor}")
 
 
-def _date(value):
-    return parse_date((value or "").strip()) if (value or "").strip() else None
-
-
-def _role_fields(post):
-    status = post.get("status", "interested")
-    url = (post.get("url") or "").strip()[:500]
-    return {
-        "title": (post.get("title") or "").strip()[:120],
-        "organization": (post.get("organization") or "").strip()[:160],
-        "fit_note": (post.get("fit_note") or "").strip()[:3000],
-        "status": status if status in STATUSES else "interested",
-        "deadline": _date(post.get("deadline")),
-        "url": url if url.startswith(("http://", "https://")) else "",
-    }
+def sections():
+    """[(묶음 이름, [문항…])] — 미리 있는 문항(쓴 글이 있으면 채워서) + 내가 만든 문항."""
+    saved = {a.key: a for a in ResumeAnswer.objects.exclude(key="")}
+    groups = {key: [] for key in GROUPS}
+    for key, group, title, guide, limit in PRESETS:
+        row = saved.get(key)
+        groups[group].append({"id": row.id if row else None, "key": key, "title": title, "guide": guide, "limit": (row.limit if row else None) or limit,
+                              "text": row.text if row else "", "updated_at": row.updated_at if row else None, "custom": False})
+    for row in ResumeAnswer.objects.filter(key=""):
+        groups["custom"].append({"id": row.id, "key": "", "title": row.title, "guide": "", "limit": row.limit, "text": row.text, "updated_at": row.updated_at, "custom": True})
+    return [(key, GROUP_LABELS[key], rows) for key, rows in groups.items()]
 
 
 @private_view
 def profile_resume(request):
-    if request.method == "POST":  # 이력서 파일 올리기
+    if request.method == "POST":  # 파일 올리기
         upload = request.FILES.get("file")
         if upload is None:
             messages.error(request, "올릴 파일을 골라 주세요.")
-            return _back()
+            return _back("#files")
         ext = os.path.splitext(upload.name)[1].lower()
         if ext not in ALLOWED_EXT:
             messages.error(request, "PDF·워드·한글·글·그림 파일만 올릴 수 있어요.")
-            return _back()
+            return _back("#files")
         if upload.size > MAX_FILE_BYTES:
             messages.error(request, "파일은 20MB 까지 올릴 수 있어요.")
-            return _back()
+            return _back("#files")
         ResumeFile.objects.create(
-            title=(request.POST.get("title") or "").strip()[:120],
-            note=(request.POST.get("note") or "").strip()[:300],
-            original_name=os.path.basename(upload.name)[:255],
-            size=upload.size,
-            file=upload,
+            title=(request.POST.get("title") or "").strip()[:120], note=(request.POST.get("note") or "").strip()[:300],
+            original_name=os.path.basename(upload.name)[:255], size=upload.size, file=upload,
         )
-        messages.success(request, "이력서 파일을 올렸어요. 관리자만 볼 수 있어요.")
-        return _back()
-
-    roles = list(TargetRole.objects.prefetch_related("todos"))
-    today = timezone.localdate()
-    total = done = 0
-    for role in roles:
-        todos = list(role.todos.all())
-        role.todo_list = todos
-        role.todo_total = len(todos)
-        role.todo_done = sum(1 for t in todos if t.done)
-        role.percent = round(role.todo_done * 100 / role.todo_total) if todos else 0
-        role.days_left = (role.deadline - today).days if role.deadline else None
-        total += role.todo_total
-        done += role.todo_done
-    upcoming = sorted(
-        (t for role in roles if role.status != "closed" for t in role.todo_list if not t.done and t.due),
-        key=lambda t: t.due,
-    )[:8]
-    for todo in upcoming:
-        todo.days_left = (todo.due - today).days
+        messages.success(request, "파일을 올렸어요.")
+        return _back("#files")
+    groups = sections()
+    rows = [row for _, _, items in groups for row in items]
     return render(request, "studio/profile_resume.html", {
-        "files": ResumeFile.objects.all(),
-        "note": ResumeNote.load(),
-        "roles": roles,
-        "todo_total": total,
-        "todo_done": done,
-        "todo_percent": round(done * 100 / total) if total else 0,
-        "upcoming": upcoming,
-        "status_choices": TargetRole.STATUS_CHOICES,
-        "category_choices": RoleTodo.CATEGORY_CHOICES,
-        "ai_ready": bool(ai.settings.ANTHROPIC_API_KEY),
+        "groups": groups, "files": ResumeFile.objects.all(),
+        "written": sum(1 for r in rows if r["text"].strip()), "total": len(rows),
     })
+
+
+@require_POST
+@private_view
+def resume_answer_save(request):
+    """문항 하나 저장. 미리 있는 문항은 key 로, 내가 만든 문항은 id 로. 처음 쓰는 미리 있는 문항은 이때 만들어짐."""
+    text = (request.POST.get("text") or "")[:MAX_TEXT]
+    key, answer_id = request.POST.get("key") or "", request.POST.get("id") or ""
+    try:
+        limit = int(request.POST.get("limit") or 0) or None
+    except ValueError:
+        limit = None
+    if limit is not None and not 10 <= limit <= 10000:
+        limit = None
+    if key:
+        if key not in PRESET_BY_KEY:
+            return JsonResponse({"error": "없는 문항이에요."}, status=400)
+        _, group, title, _, default_limit = PRESET_BY_KEY[key]
+        answer = ResumeAnswer.objects.filter(key=key).first() or ResumeAnswer(key=key, group=group, title=title, order=list(PRESET_BY_KEY).index(key))
+    else:
+        answer = get_object_or_404(ResumeAnswer, id=answer_id, key="") if answer_id.isdigit() else None
+        if answer is None:
+            return JsonResponse({"error": "문항을 찾지 못했어요."}, status=400)
+        title = (request.POST.get("title") or "").strip()[:200]
+        if title:
+            answer.title = title
+    answer.text = text
+    answer.limit = limit
+    answer.save()
+    return JsonResponse({"ok": True, "id": answer.id, "chars": len(text), "saved_at": answer.updated_at.astimezone().strftime("%m.%d %H:%M")})
+
+
+@require_POST
+@private_view
+def resume_answer_create(request):
+    title = (request.POST.get("title") or "").strip()[:200]
+    if not title:
+        messages.error(request, "문항을 적어 주세요.")
+        return _back("#custom")
+    if ResumeAnswer.objects.filter(key="").count() >= MAX_CUSTOM:
+        messages.error(request, f"내가 만든 문항은 {MAX_CUSTOM}개까지예요.")
+        return _back("#custom")
+    try:
+        limit = int(request.POST.get("limit") or 0) or None
+    except ValueError:
+        limit = None
+    answer = ResumeAnswer.objects.create(group="custom", title=title, limit=limit if limit and 10 <= limit <= 10000 else None, order=1000 + ResumeAnswer.objects.count())
+    return _back(f"#answer-{answer.id}")
+
+
+@require_POST
+@private_view
+def resume_answer_delete(request, answer_id):
+    """내가 만든 문항은 지우고, 미리 있는 문항은 쓴 글만 비움(문항은 목록에 남음)."""
+    answer = get_object_or_404(ResumeAnswer, id=answer_id)
+    answer.delete()
+    messages.success(request, "지웠어요.")
+    return _back()
 
 
 @private_view
@@ -140,221 +189,4 @@ def resume_file_delete(request, file_id):
     item.file.delete(save=False)
     item.delete()
     messages.success(request, "파일을 지웠어요.")
-    return _back()
-
-
-@require_POST
-@private_view
-def resume_note_save(request):
-    note = ResumeNote.load()
-    note.text = (request.POST.get("text") or "")[:8000]
-    note.save()
-    messages.success(request, "메모를 저장했어요.")
-    return _back()
-
-
-# ── 목표 직무 ─────────────────────────────
-
-def _add_todos(role, items):
-    order = role.todos.count()
-    rows = []
-    for item in items[: MAX_TODOS_PER_ROLE - order]:
-        text = str(item.get("text") or "").strip()[:300] if isinstance(item, dict) else ""
-        if not text:
-            continue
-        category = item.get("category")
-        rows.append(RoleTodo(role=role, text=text, category=category if category in CATEGORIES else "etc", order=order + len(rows)))
-    RoleTodo.objects.bulk_create(rows)
-    return len(rows)
-
-
-@require_POST
-@private_view
-def role_create(request):
-    fields = _role_fields(request.POST)
-    if not fields["title"]:
-        messages.error(request, "직무 이름을 적어 주세요.")
-        return _back()
-    if TargetRole.objects.count() >= MAX_ROLES:
-        messages.error(request, f"목표 직무는 {MAX_ROLES}개까지 둘 수 있어요.")
-        return _back()
-    role = TargetRole.objects.create(order=get_next_order(TargetRole), from_ai=request.POST.get("from_ai") == "1", **fields)
-    try:  # AI 추천에서 고른 직무는 필요한 것 목록이 같이 옴
-        todos = json.loads(request.POST.get("todos") or "[]")
-    except json.JSONDecodeError:
-        todos = []
-    added = _add_todos(role, todos if isinstance(todos, list) else [])
-    messages.success(request, f"'{role.title}' 을(를) 추가했어요." + (f" 할 일 {added}개도 넣었어요." if added else ""))
-    return redirect(f"{_back().url}#role-{role.id}")
-
-
-@require_POST
-@private_view
-def role_update(request, role_id):
-    role = get_object_or_404(TargetRole, id=role_id)
-    fields = _role_fields(request.POST)
-    if not fields["title"]:
-        messages.error(request, "직무 이름을 적어 주세요.")
-        return _back()
-    for key, value in fields.items():
-        setattr(role, key, value)
-    role.save()
-    messages.success(request, "저장했어요.")
-    return redirect(f"{_back().url}#role-{role.id}")
-
-
-@require_POST
-@private_view
-def role_delete(request, role_id):
-    role = get_object_or_404(TargetRole, id=role_id)
-    role.delete()
-    messages.success(request, "직무와 그 할 일을 지웠어요.")
-    return _back()
-
-
-@require_POST
-@private_view
-def role_todo_create(request, role_id):
-    role = get_object_or_404(TargetRole, id=role_id)
-    text = (request.POST.get("text") or "").strip()[:300]
-    if not text:
-        messages.error(request, "할 일을 적어 주세요.")
-    elif role.todos.count() >= MAX_TODOS_PER_ROLE:
-        messages.error(request, f"직무 하나에 할 일은 {MAX_TODOS_PER_ROLE}개까지예요.")
-    else:
-        category = request.POST.get("category")
-        RoleTodo.objects.create(role=role, text=text, category=category if category in CATEGORIES else "etc",
-                                due=_date(request.POST.get("due")), order=role.todos.count())
-    return redirect(f"{_back().url}#role-{role.id}")
-
-
-@require_POST
-@private_view
-def role_todo_toggle(request, todo_id):
-    todo = get_object_or_404(RoleTodo, id=todo_id)
-    todo.done = not todo.done
-    todo.done_at = timezone.now() if todo.done else None
-    todo.save(update_fields=["done", "done_at"])
-    todos = RoleTodo.objects.filter(role_id=todo.role_id)
-    total, done = todos.count(), todos.filter(done=True).count()
-    return JsonResponse({"ok": True, "done": todo.done, "role_done": done, "role_total": total,
-                         "all_done": RoleTodo.objects.filter(done=True).count(), "all_total": RoleTodo.objects.count()})
-
-
-@require_POST
-@private_view
-def role_todo_delete(request, todo_id):
-    todo = get_object_or_404(RoleTodo, id=todo_id)
-    role_id = todo.role_id
-    todo.delete()
-    return redirect(f"{_back().url}#role-{role_id}")
-
-
-# ── AI: 내 이력으로 어울리는 직무와 필요한 것 ─────────────
-
-ROLE_SYSTEM = (
-    "너는 한국의 이공계 진로 상담가다. 아래 한 사람의 이력(학력·연구·경험·프로젝트·기술·수상·자격)과 본인 메모를 보고, "
-    "이 사람과 실제로 잘 맞는 직무를 골라 준다. 이력에 근거가 있는 직무만 고르고, 근거가 약하면 솔직히 적는다. "
-    "직무마다 지원하려면 더 갖춰야 할 것을 구체적인 할 일로 적는다 — '공부하기' 같은 막연한 말 대신 "
-    "무엇을 어느 수준까지, 무엇을 만들어 보일지. 이미 갖춘 것은 할 일에 넣지 않는다. 이력에 없는 사실을 지어내지 않는다. 한국어 존댓말(해요체)."
-)
-ROLE_TOOL = {
-    "name": "suggest_roles",
-    "description": "이력과 잘 맞는 직무들과, 직무마다 지원 전에 갖춰야 할 것",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "summary": {"type": "string", "description": "이 사람의 강점을 두세 문장으로"},
-            "roles": {
-                "type": "array",
-                "description": "잘 맞는 순서로 4~6개",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "title": {"type": "string", "description": "직무 이름 (예: 무선통신 물리계층 연구원)"},
-                        "organization": {"type": "string", "description": "어떤 곳에서 뽑는지 (회사 유형·기관 예시)"},
-                        "fit": {"type": "string", "description": "이력의 어떤 점 때문에 어울리는지, 약한 점은 무엇인지"},
-                        "todos": {
-                            "type": "array",
-                            "description": "지원 전에 갖춰야 할 것 4~8개",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "text": {"type": "string"},
-                                    "category": {"type": "string", "enum": ["skill", "experience", "cert", "document", "etc"]},
-                                },
-                                "required": ["text", "category"],
-                            },
-                        },
-                    },
-                    "required": ["title", "fit", "todos"],
-                },
-            },
-        },
-        "required": ["roles"],
-    },
-}
-
-
-def _period(start, end, current=False):
-    a = start.strftime("%Y.%m") if start else ""
-    b = "현재" if current else (end.strftime("%Y.%m") if end else "")
-    return f"{a}~{b}" if a or b else ""
-
-
-def career_text():
-    """AI 에 보낼 이력 요약. Studio 에 적어 둔 것(숨김 포함) — 연락처·사진·첨부 파일은 넣지 않음."""
-    lines = []
-
-    def section(title, rows):
-        rows = [" · ".join(str(x).strip() for x in row if x and str(x).strip()) for row in rows]
-        rows = [r for r in rows if r]
-        if rows:
-            lines.append(f"## {title}")
-            lines.extend(f"- {r[:500]}" for r in rows[:25])
-
-    info = BasicInfo.objects.first()
-    if info:
-        section("소개", [(info.affiliation, info.headline, info.bio), ("관심 분야", info.interests), ("키워드", info.keywords)])
-    section("학력", [(e.school_name, e.major, e.get_degree_display(), e.get_status_display(), _period(e.start_date, e.end_date), e.gpa and f"학점 {e.gpa}", e.description) for e in Education.objects.all()])
-    section("인턴·근무", [(i.company_name, i.department, i.position, _period(i.start_date, i.end_date, i.is_current), i.description) for i in Internship.objects.all()])
-    section("연구", [(r.lab_name, r.project_name, r.role, _period(r.start_date, r.end_date, r.is_current), r.output, r.description) for r in Research.objects.all()])
-    section("프로젝트", [(p.title, p.subtitle, _period(p.period_start, p.period_end, p.is_current), p.tech_stack and f"기술: {p.tech_stack}", p.role and f"역할: {p.role}", p.description, p.results and f"성과: {p.results}") for p in Project.objects.all()])
-    section("논문·발표", [(p.title, p.venue, p.get_status_display(), p.date and p.date.strftime("%Y.%m")) for p in Publication.objects.all()])
-    section("기술", [(s.name, s.get_category_display(), s.note) for s in Skill.objects.all()])
-    section("자격·어학", [(c.name, c.issuer, c.score) for c in Certification.objects.all()])
-    section("수상", [(a.title, a.organizer, a.award_name) for a in Award.objects.all()])
-    section("활동", [(a.title, a.organization_name, a.role, a.description) for a in Activity.objects.all()])
-    section("리더십", [(x.organization_name, x.position, x.description) for x in Leadership.objects.all()])
-    section("조교·강의", [(t.course_name, t.institution, t.get_role_display()) for t in Teaching.objects.all()])
-    return "\n".join(lines)
-
-
-@require_POST
-@private_view
-def role_suggest(request):
-    """내 이력 + 비공개 메모 → 어울리는 직무와 필요한 것. 결과는 저장하지 않고 화면에만 (고른 것만 role_create 로 저장)."""
-    career = career_text()
-    if len(career) < 80:
-        return JsonResponse({"error": "이력이 거의 비어 있어요. Career·Projects·Skills 를 먼저 채워 주세요."}, status=400)
-    note = ResumeNote.load().text.strip()
-    existing = ", ".join(TargetRole.objects.values_list("title", flat=True))
-    content = f"# 이력\n{career[:14000]}"
-    if note:
-        content += f"\n\n# 본인 메모 (희망·조건)\n{note[:3000]}"
-    if existing:
-        content += f"\n\n# 이미 적어 둔 목표 직무 (겹치지 않게, 다른 방향도 섞어서)\n{existing[:800]}"
-    try:
-        ai.check(request.user, len(content))
-        raw = ai.call(request.user, "career", system=ROLE_SYSTEM, tool=ROLE_TOOL, content=content, max_tokens=3500)
-    except ai.AIError as exc:
-        return JsonResponse({"error": str(exc)}, status=getattr(exc, "status", 400) or 400)
-    roles = []
-    for item in (raw.get("roles") or [])[:8]:
-        if not isinstance(item, dict) or not str(item.get("title") or "").strip():
-            continue
-        todos = [{"text": str(t.get("text") or "").strip()[:300], "category": t.get("category") if t.get("category") in CATEGORIES else "etc"}
-                 for t in (item.get("todos") or [])[:10] if isinstance(t, dict) and str(t.get("text") or "").strip()]
-        roles.append({"title": str(item["title"]).strip()[:120], "organization": str(item.get("organization") or "").strip()[:160],
-                      "fit": str(item.get("fit") or "").strip()[:1200], "todos": todos})
-    return JsonResponse({"summary": str(raw.get("summary") or "").strip()[:800], "roles": roles})
+    return _back("#files")

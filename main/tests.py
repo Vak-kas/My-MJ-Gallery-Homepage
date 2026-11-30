@@ -64,7 +64,7 @@ class ResumePageTests(TestCase):
         self.client.force_login(admin)
         res = self.client.get(reverse("studio:profile_resume"))
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "관리자만 볼 수 있어요")
+        self.assertContains(res, "자기소개서 문항")
 
 
 class ContactWidgetTests(TestCase):

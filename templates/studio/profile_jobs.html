@@ -1,223 +1,198 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% include "studio/components/resume_style.html" %}
 <style>
-    .rs-card { border-radius: 24px; border: 1px solid rgba(0, 0, 0, 0.06); background: #fff; padding: 24px; }
-    .rs-in { width: 100%; border-radius: 12px; border: 1px solid rgba(0, 0, 0, 0.1); background: #fff; padding: 9px 12px; font-size: 14px; color: #1d1d1f; outline: none; }
-    .rs-in:focus { border-color: #0066cc; }
-    .rs-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: #6e6e73; }
-    .rs-btn { display: inline-block; border-radius: 999px; border: 1px solid rgba(0, 0, 0, 0.1); background: #fff; padding: 6px 14px; font-size: 13px; color: #1d1d1f; white-space: nowrap; }
-    .rs-btn:hover { background: #f5f5f7; }
-    .rs-btn.go { background: #0066cc; border-color: #0066cc; color: #fff; font-weight: 600; }
-    .rs-btn.danger { color: #c4271d; }
-    .rs-tag { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 600; background: #f0f0f3; color: #6e6e73; white-space: nowrap; }
-    .rs-tag.soon { background: #fde8e8; color: #c4271d; }
-    .rs-tag.open { background: #dff5e5; color: #1a7f37; }
-    .rs-tag.auto { background: #e8f1fd; color: #0066cc; }
-    .rs-tag.new { background: #0066cc; color: #fff; }
-    .g-S { background: #1d1d1f; color: #fff; } .g-A { background: #0066cc; color: #fff; } .g-B { background: #e8f1fd; color: #0066cc; } .g-C { background: #f0f0f3; color: #6e6e73; }
-    .jb-grade { display: inline-flex; height: 22px; min-width: 22px; align-items: center; justify-content: center; border-radius: 7px; padding: 0 5px; font-size: 12px; font-weight: 800; }
-    .jb-row { border-top: 1px solid rgba(0, 0, 0, 0.06); padding: 12px 0; }
-    .jb-row:first-child { border-top: 0; }
-    .jb-status { border-radius: 999px; border: 1px solid rgba(0, 0, 0, 0.1); background: #fff; padding: 4px 8px; font-size: 12.5px; color: #1d1d1f; }
-    .jb-status[data-v="applied"], .jb-status[data-v="interview"] { background: #fff3d6; border-color: #f0d28a; }
-    .jb-status[data-v="passed"] { background: #dff5e5; border-color: #a5dfb5; }
-    .jb-status[data-v="preparing"] { background: #e8f1fd; border-color: #b9d4f7; }
-    .jb-status[data-v="skip"], .jb-status[data-v="failed"] { color: #a1a1a6; }
-    .rs-private { border-radius: 16px; border: 1px solid rgba(196, 39, 29, 0.25); background: #fff5f4; padding: 12px 16px; font-size: 13px; line-height: 1.6; color: #8a1f17; }
-    html.theme-dark .rs-card { background: #171a20; border-color: rgba(255, 255, 255, 0.12); }
-    html.theme-dark .rs-in, html.theme-dark .rs-btn, html.theme-dark .jb-status { background: #111318; border-color: rgba(255, 255, 255, 0.14); color: #e8e8ea; }
-    html.theme-dark .rs-btn.go { background: #0066cc; color: #fff; }
-    html.theme-dark .rs-private { background: #2a1917; color: #ffb4ac; }
-    html.theme-dark .rs-tag { background: #2a2a2e; color: #c7c7cc; }
-    html.theme-dark .rs-tag.new, html.theme-dark .g-A { background: #0066cc; color: #fff; }
-    html.theme-dark .jb-row { border-color: rgba(255, 255, 255, 0.1); }
+    .jb-card { scroll-margin-top: 90px; }
+    .jb-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: 16px; border: 1px solid rgba(0, 0, 0, 0.08); background: #fff; padding: 10px 12px; }
+    .jb-pick.added { background: #f5f9f5; border-color: #cfe8d5; }
+    .jb-spec { border-radius: 14px; background: #f7f7f9; padding: 10px 12px; }
+    html.theme-dark .jb-pick { background: #171a20; border-color: rgba(255, 255, 255, 0.12); }
+    html.theme-dark .jb-pick.added { background: #16241a; border-color: #2c4a35; }
+    html.theme-dark .jb-spec { background: #1f232b; }
 </style>
 <div class="min-h-screen bg-[#f5f5f7] text-[#1d1d1f]">
     <div class="flex">
         {% include "components/studio_sidebar.html" %}
 
         <main class="lg:ml-[260px] min-w-0 flex-1 px-5 sm:px-8 lg:px-14 pt-8 lg:pt-12 pb-24">
-            {% if messages %}
-            <div id="toast-container" class="fixed right-8 top-8 z-50 space-y-3">
-                {% for message in messages %}
-                <div class="toast-message max-w-[420px] rounded-2xl border border-black/[0.06] bg-white/95 px-5 py-4 shadow-[0_12px_40px_rgba(0,0,0,0.08)] backdrop-blur-xl">
-                    <p class="text-[14px] leading-6 {% if message.tags == 'error' %}text-[#c4271d]{% else %}text-[#1d1d1f]{% endif %}">{% if message.tags == 'error' %}⚠ {% else %}✓ {% endif %}{{ message }}</p>
+            {% include "studio/components/resume_head.html" with heading="Jobs." lead="가고 싶은 곳을 골라 담으면, 거기에 필요한 것이 할 일로 정리돼요." tab="jobs" %}
+
+            <!-- ── 내 정보 (이미 넣어 둔 것) ── -->
+            <section class="rs-card mt-6">
+                <h2 class="text-[16px] font-semibold">🪪 지금 내 정보 <span class="text-[12px] font-normal text-[#8e8e93]">Studio 에 넣어 둔 것 — 아래 할 일이 이걸로 저절로 체크돼요</span></h2>
+                <div class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                    <div class="jb-spec"><p class="rs-label">학위</p><p class="text-[13.5px]">{% if spec.degree %}{{ spec.degree.label }}{% else %}<a href="{% url 'studio:career' %}" class="text-[#0066cc]">Career 에 학력 넣기 →</a>{% endif %}</p></div>
+                    <div class="jb-spec"><p class="rs-label">학점</p><p class="text-[13.5px]">{% for g in spec.gpa %}{{ g.label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<a href="{% url 'studio:career' %}" class="text-[#0066cc]">Career 의 학력에 학점 넣기 →</a>{% endfor %}</p></div>
+                    <div class="jb-spec"><p class="rs-label">어학</p><p class="text-[13.5px]">{% for k, v in spec.lang.items %}{{ v.label }}{% if not forloop.last %}<br>{% endif %}{% empty %}아직 없음 · <a href="{% url 'studio:certification' %}" class="text-[#0066cc]">Certifications 에 TOEIC·OPIc 넣기 →</a>{% endfor %}</p></div>
+                    <div class="jb-spec"><p class="rs-label">논문</p><p class="text-[13.5px]">{% if spec.papers.total %}{{ spec.papers.total }}편 <span class="text-[#8e8e93]">(국제 {{ spec.papers.international }} · 저널 {{ spec.papers.journal }} · 게재·확정 {{ spec.papers.published }})</span>{% else %}<a href="{% url 'studio:publication' %}" class="text-[#0066cc]">Publications 에 넣기 →</a>{% endif %}</p></div>
                 </div>
-                {% endfor %}
+            </section>
+
+            {% if postings or upcoming %}
+            <div class="mt-5 grid gap-5 lg:grid-cols-2">
+                <section class="rs-card" id="postings">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-[16px] font-semibold">📣 지금 열린 공고 {% if new_count %}<span class="rs-tag new">새 {{ new_count }}</span>{% endif %}</h2>
+                        {% if new_count %}<form method="post" action="{% url 'studio:job_postings_seen' %}">{% csrf_token %}<button class="rs-btn">모두 봤어요</button></form>{% endif %}
+                    </div>
+                    <div class="mt-2">
+                        {% for p in postings %}
+                        <div class="rs-row flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="text-[14px] font-semibold leading-6 hover:underline">{% if p.is_new %}<span class="rs-tag new">NEW</span> {% endif %}{{ p.title }}</a>
+                                <p class="text-[12px] text-[#6e6e73]"><a href="#target-{{ p.target_id }}" class="text-[#0066cc]">{{ p.target.name }}</a>{% if p.posted %} · 등록 {{ p.posted|date:"m.d" }}{% endif %}</p>
+                            </div>
+                            <div class="flex flex-none items-center gap-2">
+                                <span class="rs-tag {% if p.deadline %}soon{% endif %}">{% if p.deadline %}~{{ p.deadline|date:"m.d" }}{% else %}마감 확인{% endif %}</span>
+                                <form method="post" action="{% url 'studio:job_posting_hide' p.id %}">{% csrf_token %}<button class="text-[14px] text-[#a1a1a6]" title="숨기기" aria-label="이 공고 숨기기">✕</button></form>
+                            </div>
+                        </div>
+                        {% empty %}
+                        <p class="py-2 text-[13px] text-[#8e8e93]">담아 둔 곳에 지금 열린 공고는 없어요.</p>
+                        {% endfor %}
+                    </div>
+                </section>
+                <section class="rs-card">
+                    <h2 class="text-[16px] font-semibold">📅 다가오는 공채 시기 <span class="text-[12px] font-normal text-[#8e8e93]">지난 공고 기준 · 예상</span></h2>
+                    <div class="mt-2">
+                        {% for u in upcoming %}
+                        <div class="rs-row flex flex-wrap items-center justify-between gap-2">
+                            <div class="min-w-0"><a href="#target-{{ u.target.id }}" class="text-[14px] font-semibold">{{ u.target.name }}</a> <span class="text-[12px] text-[#6e6e73]">{{ u.window.label }}</span></div>
+                            <div class="flex items-center gap-2 text-[12px] text-[#6e6e73]">
+                                <span>{% if u.window.end_month %}{{ u.start|date:"Y.m.d" }} ~ {{ u.end|date:"m.d" }}{% else %}~ {{ u.start|date:"Y.m.d" }}{% endif %}</span>
+                                {% if u.open_now %}<span class="rs-tag open">지금일 수 있음</span>{% else %}<span class="rs-tag {% if u.days <= 14 %}soon{% endif %}">D-{{ u.days }}</span>{% endif %}
+                            </div>
+                        </div>
+                        {% empty %}
+                        <p class="py-2 text-[13px] text-[#8e8e93]">담아 둔 곳 가운데 지난 공채 날짜가 확인된 곳이 아직 없어요.</p>
+                        {% endfor %}
+                    </div>
+                </section>
             </div>
             {% endif %}
 
-            <section>
-                <p class="text-[12px] uppercase tracking-[0.28em] text-[#0066cc]">PROFILE / RESUME / JOBS</p>
-                <h1 class="apple-display mt-4 text-[48px] font-semibold leading-[1.02] tracking-[-0.04em]">Jobs.</h1>
-                <p class="mt-4 text-[16px] leading-[1.5] text-[#6e6e73]">지원하려는 곳을 모아 두면, 새 공고와 다가오는 공채 시기를 알려 줘요.</p>
-            </section>
-
-            <div class="mt-10 flex gap-10 border-b border-black/[0.06]">
-                <a href="{% url 'studio:profile_basic' %}" class="pb-4 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">Basic Info</a>
-                <a href="{% url 'studio:profile_contact' %}" class="pb-4 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">Contact</a>
-                <a href="{% url 'studio:profile_links' %}" class="pb-4 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">Links</a>
-                <a href="{% url 'studio:profile_resume' %}" class="border-b-2 border-[#1d1d1f] pb-4 text-[15px] font-medium">Resume</a>
-            </div>
-            <div class="mt-5 flex flex-wrap gap-2">
-                <a href="{% url 'studio:profile_resume' %}" class="rs-btn">🎯 이력서 · 목표 직무</a>
-                <a href="{% url 'studio:job_board' %}" class="rs-btn go">💼 지원처 · 공고 알림</a>
-            </div>
-
-            <p class="rs-private mt-6">🔒 <b>이 화면도 관리자만 볼 수 있어요.</b> 지원처·지원 상태·메모는 어디에도 공개되지 않아요.</p>
-
-            <!-- ── 자동 확인 상태 ── -->
-            <section class="rs-card mt-6">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div class="min-w-0">
-                        <h2 class="text-[20px] font-semibold tracking-[-0.02em]">🛰 공고 자동 확인</h2>
-                        <p class="mt-1 text-[13px] leading-6 text-[#6e6e73]">하루 두 번쯤 서버가 확인하고, 새 공고가 생기면 🔔 알림(연결해 두었으면 카카오톡·메일)으로 알려 줘요.</p>
-                    </div>
-                    <form method="post" action="{% url 'studio:job_check_now' %}">{% csrf_token %}<button class="rs-btn go" {% if not targets %}disabled{% endif %}>지금 확인</button></form>
+            <!-- ── 내가 담은 곳 ── -->
+            <section class="mt-8">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                    <h2 class="text-[20px] font-semibold tracking-[-0.02em]">🎯 내가 담은 곳 <span class="text-[13px] font-normal text-[#8e8e93]">{{ targets|length }}곳</span></h2>
+                    {% if targets %}<form method="post" action="{% url 'studio:job_check_now' %}" class="flex items-center gap-2 text-[12px] text-[#8e8e93]">{% csrf_token %}
+                        <span>새 공고는 하루 두 번쯤 저절로 확인해 🔔 알림으로 알려 줘요{% if last_run %} · 마지막 {{ last_run.ran_at|date:"m.d H:i" }}{% endif %}</span><button class="rs-btn">지금 확인</button></form>{% endif %}
                 </div>
-                <ul class="mt-4 space-y-2 text-[13.5px] leading-6">
-                    <li>✅ <b>공공기관·출연연</b>(ADD·KARI 등): 잡알리오에서 기관 이름으로 <b>지난 3년 공고</b>(등록일·마감일)까지 찾아요. 진행 중인 것은 새 공고로, 끝난 것은 지난 이력으로 남겨요.
-                        {% if runs.alio %}<span class="text-[#8e8e93]">— 마지막 {{ runs.alio.ran_at|date:"m.d H:i" }}, {% if runs.alio.ok %}{{ runs.alio.found }}건 훑음 · 새 공고 {{ runs.alio.new }}건{% else %}<span class="text-[#c4271d]">실패: {{ runs.alio.message }}</span>{% endif %}</span>{% else %}<span class="text-[#8e8e93]">— 아직 확인한 적 없음</span>{% endif %}</li>
-                    <li>✅ <b>ETRI</b>: 잡알리오에 안 올려서 ETRI 채용공고 게시판(제목·등록일)을 읽어요.
-                        {% if runs.etri %}<span class="text-[#8e8e93]">— 마지막 {{ runs.etri.ran_at|date:"m.d H:i" }}, {% if runs.etri.ok %}{{ runs.etri.found }}건 훑음 · 새 공고 {{ runs.etri.new }}건{% else %}<span class="text-[#c4271d]">실패: {{ runs.etri.message }}</span>{% endif %}</span>{% endif %}</li>
-                    <li>{% if saramin %}✅{% else %}⚠️{% endif %} <b>회사</b>(삼성·LG·한화·LIG·현대 등): 사람인 공식 API 로 회사 이름을 찾아 진행 중인 공고만 모아요.
-                        {% if saramin %}{% if runs.saramin %}<span class="text-[#8e8e93]">— 마지막 {{ runs.saramin.ran_at|date:"m.d H:i" }}, {% if runs.saramin.ok %}{{ runs.saramin.found }}건 훑음 · 새 공고 {{ runs.saramin.new }}건{% else %}<span class="text-[#c4271d]">실패: {{ runs.saramin.message }}</span>{% endif %}</span>{% else %}<span class="text-[#8e8e93]">— 아직 확인한 적 없음</span>{% endif %}
-                        {% else %}<span class="text-[#8a5300]">— <b>아직 꺼져 있어요.</b> <a href="https://oapi.saramin.co.kr/" target="_blank" rel="noopener noreferrer" class="underline">oapi.saramin.co.kr</a> 에서 무료 키를 받아 서버 <code>.env</code> 에 <code>SARAMIN_API_KEY</code> 로 넣으면 켜져요. 그때까지 회사는 아래 <b>예상 일정 알림</b>만 받아요.</span>{% endif %}</li>
-                    <li>🗂 <b>회사의 지난 공채</b>(삼성·LG·현대차·현대모비스·한화·LIG·KT 등 16곳): 공개된 공고·기사에서 <b>2025~2026년 실제 접수 기간</b>을 출처와 함께 넣어 뒀어요. 지원처를 펼치면 '지난 공고 이력'에서 출처를 눌러 볼 수 있어요.</li>
-                    <li>📅 <b>예상 일정</b>: <b>실제로 모은 지난 공고</b>의 등록일~마감일과 직접 적어 둔 지난 접수 시기로, 같은 때를 미리 알려 줘요(14일 전·3일 전·당일). 어떤 공고를 근거로 했는지 같이 보여 줘요. 확정 일정이 아니에요.</li>
-                </ul>
-                <p class="mt-3 text-[12px] leading-5 text-[#8e8e93]">자동 확인 {{ auto_count }}곳 · 예상 일정만 {{ manual_count }}곳. 회사 채용 사이트(삼성·LG 등)는 화면을 스크립트로 그려서 직접 긁어 올 수 없어요 — 회사 이름 옆 링크로 직접 확인하세요. 모으는 것은 제목·기관·링크·날짜뿐이에요.</p>
-            </section>
-
-            <div class="mt-5 grid gap-5 lg:grid-cols-2">
-                <!-- ── 새 공고 ── -->
-                <section class="rs-card" id="postings">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-[18px] font-semibold tracking-[-0.02em]">📣 모은 공고 {% if new_count %}<span class="rs-tag new">새 {{ new_count }}</span>{% endif %}</h2>
-                        {% if new_count %}<form method="post" action="{% url 'studio:job_postings_seen' %}">{% csrf_token %}<button class="rs-btn">모두 봤어요</button></form>{% endif %}
-                    </div>
-                    <div class="mt-3">
-                        {% for p in postings %}
-                        <div class="jb-row">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0">
-                                    <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="text-[14.5px] font-semibold leading-6 hover:underline">{% if p.is_new %}<span class="rs-tag new">NEW</span> {% endif %}{{ p.title }}</a>
-                                    <p class="mt-0.5 text-[12.5px] text-[#6e6e73]">{{ p.org }} · <a href="#target-{{ p.target_id }}" class="text-[#0066cc]">{{ p.target.name }}</a> · {% if p.source == 'alio' %}잡알리오{% elif p.source == 'etri' %}ETRI 게시판{% elif p.source == 'ref' %}지난 공고 기록{% else %}사람인{% endif %}{% if p.posted %} · 등록 {{ p.posted|date:"m.d" }}{% endif %}</p>
-                                </div>
-                                <div class="flex flex-none items-center gap-2">
-                                    <span class="rs-tag {% if p.days_left is not None and p.days_left <= 7 %}soon{% endif %}">{% if p.days_left is None %}{{ p.deadline_text|default:"마감 확인" }}{% elif p.days_left == 0 %}오늘 마감{% else %}D-{{ p.days_left }}{% endif %}</span>
-                                    <form method="post" action="{% url 'studio:job_posting_hide' p.id %}">{% csrf_token %}<button class="text-[14px] text-[#a1a1a6]" title="목록에서 숨기기" aria-label="이 공고 숨기기">✕</button></form>
-                                </div>
-                            </div>
-                        </div>
-                        {% empty %}
-                        <p class="py-3 text-[13.5px] leading-6 text-[#8e8e93]">지금 열려 있는 공고를 아직 못 찾았어요. 지원처를 넣고 <b>지금 확인</b>을 눌러 보세요.</p>
-                        {% endfor %}
-                    </div>
-                </section>
-
-                <!-- ── 예상 일정 ── -->
-                <section class="rs-card">
-                    <h2 class="text-[18px] font-semibold tracking-[-0.02em]">📅 다가오는 공채 시기 <span class="text-[12px] font-normal text-[#8e8e93]">지난 공고 기준 · 예상</span></h2>
-                    <div class="mt-3">
-                        {% for u in upcoming %}
-                        <div class="jb-row flex flex-wrap items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <a href="#target-{{ u.target.id }}" class="text-[14.5px] font-semibold">{% if u.target.grade %}<span class="jb-grade g-{{ u.target.grade }}">{{ u.target.grade }}</span> {% endif %}{{ u.target.name }}</a>
-                                <span class="text-[12.5px] text-[#6e6e73]">{{ u.window.label }}</span>
-                                <p class="mt-0.5 text-[11.5px] leading-5 text-[#8e8e93]">근거: {% if u.window.auto %}{% if u.window.basis_url %}<a href="{{ u.window.basis_url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ u.window.basis }} ↗</a>{% else %}{{ u.window.basis }}{% endif %}{% else %}직접 적은 지난 접수 시기 ({{ u.target.season_text|truncatechars:50 }}){% endif %}</p>
-                            </div>
-                            <div class="flex items-center gap-2 text-[12.5px] text-[#6e6e73]">
-                                <span>{% if u.window.end_month %}{{ u.start|date:"Y.m.d" }} ~ {{ u.end|date:"m.d" }}{% else %}~ {{ u.start|date:"Y.m.d" }} 마감{% endif %}</span>
-                                {% if u.open_now %}<span class="rs-tag open">지금 접수 기간일 수 있음</span>{% else %}<span class="rs-tag {% if u.days <= 14 %}soon{% endif %}">D-{{ u.days }}</span>{% endif %}
-                            </div>
-                        </div>
-                        {% empty %}
-                        <p class="py-3 text-[13.5px] leading-6 text-[#8e8e93]">지원처의 '지난 접수 시기'에 <code>상반기 3/3~3/18, 하반기 8/31~9/13</code> 처럼 적어 두면 여기에 나와요.</p>
-                        {% endfor %}
-                        {% if upcoming_more %}
-                        <details class="jb-row"><summary class="cursor-pointer text-[13px] text-[#6e6e73]">그 뒤 {{ upcoming_more|length }}개 더 보기</summary>
-                            {% for u in upcoming_more %}<p class="mt-2 text-[13px]"><span class="rs-tag">D-{{ u.days }}</span> {{ u.start|date:"Y.m.d" }} · {{ u.target.name }} {{ u.window.label }}</p>{% endfor %}
-                        </details>
-                        {% endif %}
-                    </div>
-                </section>
-            </div>
-
-            <!-- ── 지원처 ── -->
-            <section class="rs-card mt-5">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="text-[20px] font-semibold tracking-[-0.02em]">🏢 지원처 <span class="text-[13px] font-normal text-[#8e8e93]">{{ targets|length }}곳</span></h2>
-                        <p class="mt-1 text-[12.5px] text-[#6e6e73]">{% for key, label in status_choices %}{% for k, n in counts.items %}{% if k == key and n %}{{ label }} {{ n }} · {% endif %}{% endfor %}{% endfor %}상태는 바꾸면 바로 저장돼요.</p>
-                    </div>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" class="rs-btn" id="jb-import-btn">📥 엑셀에서 가져오기</button>
-                        <button type="button" class="rs-btn go" id="jb-add-btn">＋ 지원처 추가</button>
-                    </div>
-                </div>
-
-                <form method="post" enctype="multipart/form-data" action="{% url 'studio:job_import' %}" id="jb-import-form" class="mt-4 hidden rounded-2xl bg-[#f7f7f9] p-4">
-                    {% csrf_token %}
-                    <p class="text-[13px] leading-6 text-[#424245]">취업 전략 엑셀(.xlsx)을 올리면 <b>지원처</b>(등급·직무·키워드·링크), <b>지난 접수 시기</b>, <b>로드맵·목표 스펙</b>(→ 목표 직무의 할 일)을 읽어 넣어요. 다시 올리면 이름이 같은 곳은 고치기만 해요. 파일 자체는 서버에 남기지 않아요.</p>
-                    <div class="mt-3 flex flex-wrap gap-2"><input class="rs-in !w-auto flex-1" type="file" name="file" accept=".xlsx" required><button class="rs-btn go">가져오기</button></div>
-                </form>
-
-                <form method="post" action="{% url 'studio:job_target_create' %}" id="jb-add-form" class="mt-4 hidden rounded-2xl bg-[#f7f7f9] p-4">
-                    {% csrf_token %}
-                    {% include "studio/components/job_target_fields.html" with t=None %}
-                    <button class="rs-btn go mt-3">추가</button>
-                </form>
-
-                {% for grade, rows in groups %}
-                <div class="mt-6">
-                    <p class="rs-label">{% if grade == '-' %}등급 없음{% else %}<span class="jb-grade g-{{ grade }}">{{ grade }}</span> 등급{% endif %} · {{ rows|length }}곳</p>
-                    {% for t in rows %}
-                    <div class="jb-row" id="target-{{ t.id }}">
+                <div class="mt-3 space-y-4">
+                    {% for t in targets %}
+                    <article class="rs-card jb-card" id="target-{{ t.id }}" data-target="{{ t.id }}">
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div class="min-w-0 flex-1">
-                                <p class="text-[15.5px] font-semibold">{{ t.name }}
-                                    {% if t.auto %}<span class="rs-tag auto">자동 확인</span>{% elif t.watch %}<span class="rs-tag">예상 일정만</span>{% else %}<span class="rs-tag">알림 꺼짐</span>{% endif %}
-                                    {% if t.hire_type %}<span class="rs-tag">{{ t.hire_type }}</span>{% endif %}</p>
-                                <p class="mt-0.5 text-[13.5px] text-[#424245]">{{ t.role }}{% if t.keywords %} <span class="text-[#8e8e93]">· {{ t.keywords }}</span>{% endif %}</p>
-                                <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#6e6e73]">
-                                    {% if t.season_text %}<span>📅 {{ t.season_text }}</span>{% endif %}
-                                    {% if t.check_note %}<span>☑ {{ t.check_note }}</span>{% endif %}
+                                <h3 class="text-[18px] font-semibold tracking-[-0.02em]">{{ t.name }} {% if t.category %}<span class="rs-tag">{{ t.category }}</span>{% endif %}{% if t.hire_type %} <span class="rs-tag">{{ t.hire_type }}</span>{% endif %}</h3>
+                                <p class="mt-0.5 text-[13.5px] text-[#424245]">{{ t.role }}</p>
+                                <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#6e6e73]">
+                                    {% if t.open_postings %}<a href="#postings" class="rs-tag open">열린 공고 {{ t.open_postings|length }}건</a>{% endif %}
+                                    {% if t.next %}<span>📅 다음 예상 {{ t.next.window.label }} — {% if t.next.open_now %}<b>지금 접수 기간일 수 있음</b>{% else %}{{ t.next.start|date:"Y.m.d" }} (D-{{ t.next.days }}){% endif %}</span>{% else %}<span>📅 지난 공채 날짜를 아직 못 찾은 곳 (수시 채용일 수 있어요)</span>{% endif %}
                                     {% if t.careers_url %}<a href="{{ t.careers_url }}" target="_blank" rel="noopener noreferrer" class="text-[#0066cc] hover:underline">채용 사이트 ↗</a>{% endif %}
                                 </p>
                             </div>
-                            <select class="jb-status" data-status="{% url 'studio:job_target_status' t.id %}" data-v="{{ t.status }}" aria-label="{{ t.name }} 지원 상태">
-                                {% for key, label in status_choices %}<option value="{{ key }}" {% if key == t.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
-                            </select>
-                        </div>
-                        <details class="mt-2">
-                            <summary class="cursor-pointer text-[12.5px] text-[#8e8e93]">자세히 · 고치기</summary>
-                            <div class="mt-2 rounded-xl bg-[#f7f7f9] p-3">
-                                <p class="rs-label">🗂 지난 공고 이력 <span class="font-normal">(실제로 모은 것)</span></p>
-                                {% for p in t.history %}
-                                <p class="text-[12.5px] leading-6"><span class="tabular-nums text-[#6e6e73]">{% if p.posted %}{{ p.posted|date:"Y.m.d" }}{% else %}날짜 모름{% endif %}{% if p.deadline %} ~ {{ p.deadline|date:"m.d" }}{% endif %}</span> <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ p.title }}</a></p>
-                                {% empty %}
-                                <p class="text-[12.5px] leading-6 text-[#8e8e93]">{% if t.source == 'alio' %}아직 모은 공고가 없어요. '지금 확인'을 누르면 지난 3년 치를 찾아와요.{% elif t.source == 'saramin' %}{% if saramin %}아직 모은 공고가 없어요.{% else %}이 회사는 날짜가 확인된 지난 신입 공고를 찾지 못했어요(수시 채용 위주일 수 있어요). 사람인 키를 넣으면 그때부터 공고가 쌓여요.{% endif %}{% else %}자동으로 모으지 않는 곳이에요.{% endif %}</p>
-                                {% endfor %}
-                                {% if t.history_more %}<p class="text-[12px] text-[#8e8e93]">… 그 전 {{ t.history_more }}건 더 있음</p>{% endif %}
-                                {% if t.window_list %}<p class="rs-label mt-3">📅 이 이력으로 잡은 예상 시기</p>
-                                {% for w in t.window_list %}<p class="text-[12.5px] leading-6">{{ w.start_month }}/{{ w.start_day }}{% if w.end_month %}~{{ w.end_month }}/{{ w.end_day }}{% else %}{% if not w.auto %} 마감{% endif %}{% endif %} <b>{{ w.label }}</b> <span class="text-[#8e8e93]">← {% if w.auto %}{{ w.basis }}{% else %}직접 적은 시기{% endif %}</span></p>{% endfor %}{% endif %}
+                            <div class="flex w-full flex-col items-end gap-2 sm:w-[200px]">
+                                <select class="jb-status" data-status="{% url 'studio:job_target_status' t.id %}" data-v="{{ t.status }}" aria-label="{{ t.name }} 지원 상태">
+                                    {% for key, label in status_choices %}<option value="{{ key }}" {% if key == t.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                                <div class="flex w-full items-center gap-2"><div class="rs-bar flex-1"><i class="jb-bar" style="width: {{ t.percent }}%"></i></div><span class="jb-count text-[12.5px] font-semibold tabular-nums">{{ t.todo_done }} / {{ t.todo_total }}</span></div>
                             </div>
-                            {% if t.memo %}<p class="mt-2 whitespace-pre-line rounded-xl bg-[#f7f7f9] p-3 text-[13px] leading-6 text-[#424245]">{{ t.memo }}</p>{% endif %}
-                            <form method="post" action="{% url 'studio:job_target_update' t.id %}" class="mt-3">
+                        </div>
+
+                        <div class="mt-3">
+                            <p class="rs-label">필요한 것</p>
+                            {% for todo in t.todo_list %}
+                            <div class="rs-todo {% if todo.is_done %}done{% endif %}">
+                                <input type="checkbox" {% if todo.auto_ok %}checked disabled title="내 정보로 저절로 확인됐어요"{% else %}data-toggle="{% url 'studio:job_todo_toggle' todo.id %}" {% if todo.done %}checked{% endif %}{% endif %} aria-label="{{ todo.text }}">
+                                <div class="min-w-0 flex-1">
+                                    <span class="rs-todo-text text-[14px] leading-6">{{ todo.text }}</span>
+                                    <span class="rs-tag ml-1">{{ todo.get_category_display }}</span>{% if todo.due %} <span class="rs-tag">~ {{ todo.due|date:"m.d" }}</span>{% endif %}
+                                    {% if todo.hint %}<p class="text-[12px] leading-5 {% if todo.auto_ok %}text-[#1a7f37]{% elif todo.auto_ok == False %}text-[#8a5300]{% else %}text-[#8e8e93]{% endif %}">{% if todo.auto_ok %}✓ {% elif todo.auto_ok == False %}→ {% endif %}{{ todo.hint }}</p>{% endif %}
+                                </div>
+                                <form method="post" action="{% url 'studio:job_todo_delete' todo.id %}">{% csrf_token %}<button class="rs-x" title="빼기" aria-label="할 일 빼기">✕</button></form>
+                            </div>
+                            {% endfor %}
+                            <form method="post" action="{% url 'studio:job_todo_create' t.id %}" class="mt-2 flex flex-wrap gap-2">
                                 {% csrf_token %}
-                                {% include "studio/components/job_target_fields.html" with t=t %}
-                                <button class="rs-btn go mt-3">저장</button>
+                                <input class="rs-in min-w-[180px] flex-1" name="text" maxlength="300" required placeholder="할 일 더하기 (예: TOEIC 800 넘기기)">
+                                <select class="rs-in !w-auto" name="category" aria-label="종류">{% for key, label in category_choices %}<option value="{{ key }}" {% if key == 'etc' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                                <input class="rs-in !w-auto" type="date" name="due" aria-label="기한">
+                                <button class="rs-btn">더하기</button>
                             </form>
-                            <form method="post" action="{% url 'studio:job_target_delete' t.id %}" class="mt-2" onsubmit="return confirm('{{ t.name|escapejs }} 을(를) 지울까요? 모은 공고 기록도 같이 지워져요.')">{% csrf_token %}<button class="rs-btn danger">지원처 지우기</button></form>
+                        </div>
+
+                        <details class="mt-3 border-t border-black/[0.06] pt-3">
+                            <summary class="cursor-pointer text-[13px] text-[#6e6e73]">전형 · 지난 공고 · 고치기</summary>
+                            {% if t.memo %}<p class="mt-2 whitespace-pre-line text-[13px] leading-6 text-[#424245]">{{ t.memo }}</p>{% endif %}
+                            {% if t.catalog %}<p class="mt-1 text-[11.5px] leading-5 text-[#8e8e93]">{{ basis }}</p>{% endif %}
+                            <p class="rs-label mt-3">🗂 지난 공고</p>
+                            {% for p in t.history %}
+                            <p class="text-[12.5px] leading-6"><span class="tabular-nums text-[#6e6e73]">{% if p.posted %}{{ p.posted|date:"Y.m.d" }}{% if p.deadline %} ~ {{ p.deadline|date:"m.d" }}{% endif %}{% elif p.deadline %}~ {{ p.deadline|date:"Y.m.d" }}{% else %}날짜 모름{% endif %}</span> <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ p.title }} ↗</a></p>
+                            {% empty %}
+                            <p class="text-[12.5px] leading-6 text-[#8e8e93]">날짜가 확인된 지난 공고를 아직 못 찾았어요.</p>
+                            {% endfor %}
+                            {% if t.history_more %}<p class="text-[12px] text-[#8e8e93]">… 그 전 {{ t.history_more }}건 더</p>{% endif %}
+                            <form method="post" action="{% url 'studio:job_target_update' t.id %}" class="mt-4 grid gap-3 sm:grid-cols-2">
+                                {% csrf_token %}
+                                <div><label class="rs-label">이름 *</label><input class="rs-in" name="name" maxlength="120" required value="{{ t.name }}"></div>
+                                <div><label class="rs-label">목표 직무</label><input class="rs-in" name="role" maxlength="200" value="{{ t.role }}"></div>
+                                <div><label class="rs-label">채용 사이트</label><input class="rs-in" type="url" name="careers_url" maxlength="500" value="{{ t.careers_url }}"></div>
+                                <div><label class="rs-label">지난 접수 시기 <span class="font-normal">(내가 아는 날짜)</span></label><input class="rs-in" name="season_text" maxlength="300" value="{{ t.season_text }}" placeholder="상반기 3/3~3/18, 하반기 8/31~9/13"></div>
+                                <div class="sm:col-span-2"><label class="rs-label">메모</label><textarea class="rs-in" name="memo" rows="3" maxlength="6000">{{ t.memo }}</textarea></div>
+                                <input type="hidden" name="status" value="{{ t.status }}"><input type="hidden" name="source" value="{{ t.source }}"><input type="hidden" name="aliases" value="{{ t.aliases }}"><input type="hidden" name="hire_type" value="{{ t.hire_type }}"><input type="hidden" name="grade" value="{{ t.grade }}">
+                                <label class="flex items-center gap-2 text-[13px] sm:col-span-2"><input type="checkbox" name="watch" class="h-4 w-4" {% if t.watch %}checked{% endif %}> 새 공고·예상 시기 알림 받기</label>
+                                <div class="sm:col-span-2"><button class="rs-btn go">저장</button></div>
+                            </form>
+                            <form method="post" action="{% url 'studio:job_target_delete' t.id %}" class="mt-2" onsubmit="return confirm('{{ t.name|escapejs }} 을(를) 뺄까요? 체크해 둔 할 일도 같이 지워져요.')">{% csrf_token %}<button class="rs-btn danger">담은 곳에서 빼기</button></form>
                         </details>
-                    </div>
+                    </article>
+                    {% empty %}
+                    <p class="rounded-[24px] border border-dashed border-black/[0.15] bg-white p-7 text-center text-[14px] leading-7 text-[#6e6e73]">아직 담은 곳이 없어요. 아래 <b>추천 목록</b>에서 가고 싶은 곳의 <b>담기</b>를 눌러 보세요.</p>
                     {% endfor %}
                 </div>
-                {% empty %}
-                <p class="mt-5 rounded-2xl border border-dashed border-black/[0.15] p-6 text-center text-[14px] leading-7 text-[#6e6e73]">아직 지원처가 없어요.<br><b>📥 엑셀에서 가져오기</b>로 정리해 둔 표를 올리거나 <b>＋ 지원처 추가</b>로 하나씩 넣어 보세요.</p>
+            </section>
+
+            <!-- ── 추천 목록 ── -->
+            <section class="mt-10" id="catalog">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                    <div>
+                        <h2 class="text-[20px] font-semibold tracking-[-0.02em]">✨ 추천 목록 <span class="text-[13px] font-normal text-[#8e8e93]">무선통신·보안 연구개발 · {{ catalog_total }}곳</span></h2>
+                        <p class="mt-1 text-[13px] text-[#6e6e73]">담기를 누르면 그 곳에 필요한 것(어학·학점·전형 준비)이 할 일로 들어가요.</p>
+                    </div>
+                    <input class="rs-in !w-[220px]" id="jb-filter" type="search" placeholder="이름·직무로 찾기" aria-label="추천 목록에서 찾기">
+                </div>
+                {% for category, items in catalog %}
+                <div class="mt-5" data-group>
+                    <p class="rs-label">{{ category }}</p>
+                    <div class="grid gap-2 md:grid-cols-2">
+                        {% for item in items %}
+                        <div class="jb-pick {% if item.added %}added{% endif %}" data-pick="{{ item.name }} {{ item.role }} {{ item.category }}">
+                            <div class="min-w-0">
+                                <p class="truncate text-[14.5px] font-semibold">{{ item.name }} <span class="rs-tag">{{ item.hire_type }}</span></p>
+                                <p class="truncate text-[12.5px] text-[#6e6e73]">{{ item.role }}</p>
+                            </div>
+                            {% if item.added %}<span class="rs-tag open flex-none">✓ 담음</span>
+                            {% else %}<form method="post" action="{% url 'studio:job_catalog_add' item.key %}" class="flex-none">{% csrf_token %}<button class="rs-btn go">담기</button></form>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
                 {% endfor %}
+                <p class="mt-4 text-[11.5px] leading-5 text-[#8e8e93]">{{ basis }}</p>
+
+                <details class="rs-card mt-5">
+                    <summary class="cursor-pointer text-[14px] font-semibold">목록에 없는 곳 직접 담기</summary>
+                    <form method="post" action="{% url 'studio:job_target_create' %}" class="mt-3 grid gap-3 sm:grid-cols-2">
+                        {% csrf_token %}
+                        <div><label class="rs-label">기관·기업 *</label><input class="rs-in" name="name" maxlength="120" required></div>
+                        <div><label class="rs-label">목표 직무</label><input class="rs-in" name="role" maxlength="200"></div>
+                        <div><label class="rs-label">채용 사이트</label><input class="rs-in" type="url" name="careers_url" maxlength="500" placeholder="https://"></div>
+                        <div><label class="rs-label">종류</label><select class="rs-in" name="source"><option value="saramin">회사</option><option value="alio">공공기관·연구소</option></select></div>
+                        <input type="hidden" name="watch" value="on">
+                        <div class="sm:col-span-2"><button class="rs-btn go">담기</button></div>
+                    </form>
+                </details>
             </section>
         </main>
     </div>
@@ -225,20 +200,40 @@
 
 <script>
 (() => {
-    const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
-    document.querySelectorAll('.toast-message').forEach((el) => setTimeout(() => el.remove(), 6000));
-    const toggle = (btn, form) => document.getElementById(btn).addEventListener('click', () => document.getElementById(form).classList.toggle('hidden'));
-    toggle('jb-import-btn', 'jb-import-form'); toggle('jb-add-btn', 'jb-add-form');
+    const token = document.querySelector('[name=csrfmiddlewaretoken]');
+    const csrf = token ? token.value : '';
+    document.querySelectorAll('.toast-message').forEach((el) => setTimeout(() => el.remove(), 5000));
     document.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
         const before = sel.dataset.v;
         try {
-            const res = await fetch(sel.dataset.status, { method: 'POST', headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `status=${encodeURIComponent(sel.value)}`, credentials: 'same-origin' });
+            const res = await fetch(sel.dataset.status, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body: new URLSearchParams({ status: sel.value }), credentials: 'same-origin' });
             const d = await res.json();
             if (!res.ok || !d.ok) throw new Error();
             sel.dataset.v = d.status;
         } catch (e) { sel.value = before; alert('저장하지 못했어요. 다시 시도해 주세요.'); }
     }));
-    if (location.hash.startsWith('#target-')) { const el = document.querySelector(location.hash); if (el) el.querySelector('details')?.setAttribute('open', ''); }
+    document.querySelectorAll('[data-toggle]').forEach((box) => box.addEventListener('change', async () => {
+        const row = box.closest('.rs-todo'), card = box.closest('[data-target]');
+        box.disabled = true;
+        try {
+            const res = await fetch(box.dataset.toggle, { method: 'POST', headers: { 'X-CSRFToken': csrf }, credentials: 'same-origin' });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error();
+            box.checked = d.done; row.classList.toggle('done', d.done);
+            card.querySelector('.jb-count').textContent = `${d.target_done} / ${d.target_total}`;
+            card.querySelector('.jb-bar').style.width = `${d.target_total ? Math.round(d.target_done * 100 / d.target_total) : 0}%`;
+        } catch (e) { box.checked = !box.checked; alert('저장하지 못했어요. 다시 시도해 주세요.'); }
+        box.disabled = false;
+    }));
+    const filter = document.getElementById('jb-filter');
+    filter.addEventListener('input', () => {
+        const q = filter.value.trim().toLowerCase();
+        document.querySelectorAll('[data-group]').forEach((group) => {
+            let shown = 0;
+            group.querySelectorAll('[data-pick]').forEach((el) => { const ok = !q || el.dataset.pick.toLowerCase().includes(q); el.style.display = ok ? '' : 'none'; shown += ok; });
+            group.style.display = shown ? '' : 'none';
+        });
+    });
 })();
 </script>
 {% endblock %}
