@@ -14,6 +14,17 @@ from .profile import (
     profile_link_toggle_visibility,
     profile_link_toggle_primary,
 )
+from .jobs import (
+    job_board,
+    job_check_now,
+    job_import,
+    job_posting_hide,
+    job_postings_seen,
+    job_target_create,
+    job_target_delete,
+    job_target_status,
+    job_target_update,
+)
 from .resume import (
     profile_resume,
     resume_file_download,

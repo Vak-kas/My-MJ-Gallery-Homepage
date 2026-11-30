@@ -34,6 +34,11 @@ class Command(BaseCommand):
             if backup.due(now):
                 backup.start_in_background()  # 몇 분 걸릴 수 있어 따로 띄움
 
+            from studio import jobwatch  # 지원처 채용 공고 확인 (하루 두 번쯤, 따로 띄움)
+
+            if jobwatch.due(now):
+                jobwatch.start_in_background()
+
             from webmail.scheduled import send_due  # 웹메일 예약 발송
 
             send_due(now)

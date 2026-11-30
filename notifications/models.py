@@ -10,6 +10,7 @@ class Notification(models.Model):
     KIND_POST = "post"
     KIND_SECURITY = "security"
     KIND_MONITOR = "monitor"
+    KIND_CAREER = "career"
     KIND_CHOICES = [
         (KIND_SIGNUP, "가입 요청"),
         (KIND_COMMENT, "댓글"),
@@ -17,8 +18,9 @@ class Notification(models.Model):
         (KIND_POST, "글"),
         (KIND_SECURITY, "보안"),
         (KIND_MONITOR, "서버 감시"),
+        (KIND_CAREER, "채용 공고"),
     ]
-    ICONS = {KIND_SIGNUP: "🙋", KIND_COMMENT: "💬", KIND_GUESTBOOK: "📝", KIND_POST: "📄", KIND_SECURITY: "🛡", KIND_MONITOR: "🛰"}
+    ICONS = {KIND_SIGNUP: "🙋", KIND_COMMENT: "💬", KIND_GUESTBOOK: "📝", KIND_POST: "📄", KIND_SECURITY: "🛡", KIND_MONITOR: "🛰", KIND_CAREER: "💼"}
 
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, db_index=True)
     title = models.CharField(max_length=200)
