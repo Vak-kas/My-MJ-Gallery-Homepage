@@ -22,6 +22,7 @@ from .jobs import (
     job_postings_seen,
     job_target_create,
     job_target_delete,
+    job_target_review,
     job_target_status,
     job_target_update,
     job_todo_create,

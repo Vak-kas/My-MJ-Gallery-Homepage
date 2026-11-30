@@ -4,7 +4,17 @@
 {% include "studio/components/resume_style.html" %}
 <style>
     .jb-card { scroll-margin-top: 90px; }
-    .jb-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: 16px; border: 1px solid rgba(0, 0, 0, 0.08); background: #fff; padding: 10px 12px; }
+    .jb-pick { border-radius: 16px; border: 1px solid rgba(0, 0, 0, 0.08); background: #fff; padding: 10px 12px; }
+    .jb-pick-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .jb-req { display: flex; gap: 8px; padding: 3px 0; font-size: 13px; line-height: 1.55; }
+    .jb-req > b { flex: 0 0 18px; text-align: center; font-weight: 700; }
+    .jb-ok { color: #1a7f37; } .jb-no { color: #c4271d; } .jb-na { color: #a1a1a6; }
+    .rs-tag.lack { background: #fde8e8; color: #c4271d; }
+    .jb-ahead { display: flex; align-items: flex-start; gap: 10px; border-top: 1px solid rgba(0, 0, 0, 0.06); padding: 9px 0; }
+    .jb-ahead:first-child { border-top: 0; }
+    .jb-ai { border-radius: 16px; background: #f6f4fb; padding: 12px 14px; }
+    html.theme-dark .jb-ai { background: #1f1c2b; }
+    html.theme-dark .jb-ahead { border-color: rgba(255, 255, 255, 0.1); }
     .jb-pick.added { background: #f5f9f5; border-color: #cfe8d5; }
     .jb-spec { border-radius: 14px; background: #f7f7f9; padding: 10px 12px; }
     html.theme-dark .jb-pick { background: #171a20; border-color: rgba(255, 255, 255, 0.12); }
@@ -26,6 +36,38 @@
                     <div class="jb-spec"><p class="rs-label">학점</p><p class="text-[13.5px]">{% for g in spec.gpa %}{{ g.label }}{% if not forloop.last %}<br>{% endif %}{% empty %}<a href="{% url 'studio:career' %}" class="text-[#0066cc]">Career 의 학력에 학점 넣기 →</a>{% endfor %}</p></div>
                     <div class="jb-spec"><p class="rs-label">어학</p><p class="text-[13.5px]">{% for k, v in spec.lang.items %}{{ v.label }}{% if not forloop.last %}<br>{% endif %}{% empty %}아직 없음 · <a href="{% url 'studio:certification' %}" class="text-[#0066cc]">Certifications 에 TOEIC·OPIc 넣기 →</a>{% endfor %}</p></div>
                     <div class="jb-spec"><p class="rs-label">논문</p><p class="text-[13.5px]">{% if spec.papers.total %}{{ spec.papers.total }}편 <span class="text-[#8e8e93]">(국제 {{ spec.papers.international }} · 저널 {{ spec.papers.journal }} · 게재·확정 {{ spec.papers.published }})</span>{% else %}<a href="{% url 'studio:publication' %}" class="text-[#0066cc]">Publications 에 넣기 →</a>{% endif %}</p></div>
+                </div>
+            </section>
+
+            <!-- ── 먼저 챙길 것 (여러 곳에 걸친 것을 한 줄로) ── -->
+            <section class="rs-card mt-5" id="ahead">
+                <h2 class="text-[16px] font-semibold">🧭 먼저 챙길 것 {% if ahead_lack %}<span class="rs-tag lack">모자람 {{ ahead_lack }}</span>{% endif %}
+                    <span class="text-[12px] font-normal text-[#8e8e93]">{% if targets %}담은 {{ targets|length }}곳 기준{% else %}추천 목록 {{ catalog_total }}곳 기준 — 담으면 담은 곳만 보여요{% endif %} · 여러 곳에 필요한 순</span></h2>
+                <div class="mt-2">
+                    {% for row in ahead|slice:":8" %}
+                    <div class="jb-ahead">
+                        <span class="rs-tag {% if row.lack %}lack{% endif %} mt-0.5 flex-none">{% if row.lack %}모자람{% else %}확인·준비{% endif %}</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[14px] leading-6">{{ row.text }} <span class="rs-tag">{{ row.category }}</span> <span class="text-[12px] font-semibold text-[#6e6e73]">{{ row.places|length }}곳</span></p>
+                            <p class="text-[12px] leading-5 text-[#8e8e93]">{{ row.places|slice:":6"|join:" · " }}{% if row.places|length > 6 %} 외 {{ row.places|length|add:"-6" }}곳{% endif %}{% if row.lack and row.hint %} — <span class="text-[#8a5300]">{{ row.hint }}</span>{% endif %}</p>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="py-2 text-[13px] text-[#1a7f37]">✓ 남은 것이 없어요.</p>
+                    {% endfor %}
+                    {% if ahead|length > 8 %}
+                    <details><summary class="cursor-pointer py-2 text-[12.5px] text-[#0066cc]">나머지 {{ ahead|length|add:"-8" }}개 더 보기</summary>
+                        {% for row in ahead|slice:"8:" %}
+                        <div class="jb-ahead">
+                            <span class="rs-tag {% if row.lack %}lack{% endif %} mt-0.5 flex-none">{% if row.lack %}모자람{% else %}확인·준비{% endif %}</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-[14px] leading-6">{{ row.text }} <span class="rs-tag">{{ row.category }}</span> <span class="text-[12px] font-semibold text-[#6e6e73]">{{ row.places|length }}곳</span></p>
+                                <p class="text-[12px] leading-5 text-[#8e8e93]">{{ row.places|slice:":6"|join:" · " }}{% if row.places|length > 6 %} 외 {{ row.places|length|add:"-6" }}곳{% endif %}</p>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </details>
+                    {% endif %}
                 </div>
             </section>
 
@@ -84,7 +126,7 @@
                     <article class="rs-card jb-card" id="target-{{ t.id }}" data-target="{{ t.id }}">
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div class="min-w-0 flex-1">
-                                <h3 class="text-[18px] font-semibold tracking-[-0.02em]">{{ t.name }} {% if t.category %}<span class="rs-tag">{{ t.category }}</span>{% endif %}{% if t.hire_type %} <span class="rs-tag">{{ t.hire_type }}</span>{% endif %}</h3>
+                                <h3 class="text-[18px] font-semibold tracking-[-0.02em]">{{ t.name }} {% if t.category %}<span class="rs-tag">{{ t.category }}</span>{% endif %}{% if t.hire_type %} <span class="rs-tag">{{ t.hire_type }}</span>{% endif %}{% if t.lack %} <span class="rs-tag lack">모자람 {{ t.lack }}</span>{% endif %}</h3>
                                 <p class="mt-0.5 text-[13.5px] text-[#424245]">{{ t.role }}</p>
                                 <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#6e6e73]">
                                     {% if t.open_postings %}<a href="#postings" class="rs-tag open">열린 공고 {{ t.open_postings|length }}건</a>{% endif %}
@@ -120,6 +162,31 @@
                                 <input class="rs-in !w-auto" type="date" name="due" aria-label="기한">
                                 <button class="rs-btn">더하기</button>
                             </form>
+                        </div>
+
+                        <div class="jb-ai mt-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-[13.5px] font-semibold">🤖 AI 점검 <span class="text-[12px] font-normal text-[#8e8e93]">위 요건·전형과 내 이력을 견주어 더 필요한 것{% if t.ai_reviewed_at %} · {{ t.ai_reviewed_at|date:"m.d H:i" }} 기준{% endif %}</span></p>
+                                {% if ai_ready %}<button type="button" class="rs-btn jb-review" data-review="{% url 'studio:job_target_review' t.id %}">{% if t.review %}다시 점검{% else %}점검하기{% endif %}</button>{% else %}<span class="text-[12px] text-[#8e8e93]">AI 키가 설정되지 않았어요</span>{% endif %}
+                            </div>
+                            <p class="jb-review-msg mt-1 hidden text-[12.5px] text-[#c4271d]"></p>
+                            {% if t.review %}
+                            {% if t.review.summary %}<p class="mt-2 text-[13.5px] leading-6 text-[#424245]">{{ t.review.summary }}</p>{% endif %}
+                            {% for item in t.review.items %}
+                            <div class="jb-ahead">
+                                <span class="rs-tag {% if item.priority == 'high' %}lack{% endif %} mt-0.5 flex-none">{{ item.priority_label }}</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[14px] leading-6">{{ item.text }} <span class="rs-tag">{{ item.category_label }}</span> <span class="rs-tag {% if item.source != 'general' %}auto{% endif %}">{{ item.source_label }}</span></p>
+                                    {% if item.basis %}<p class="text-[12px] leading-5 text-[#8e8e93]">{{ item.basis }}</p>{% endif %}
+                                </div>
+                                {% if item.added %}<span class="rs-tag open flex-none">✓ 할 일에 있음</span>
+                                {% else %}<form method="post" action="{% url 'studio:job_todo_create' t.id %}" class="flex-none">{% csrf_token %}<input type="hidden" name="text" value="{{ item.text }}"><input type="hidden" name="category" value="{{ item.category }}"><button class="rs-btn">할 일에 더하기</button></form>{% endif %}
+                            </div>
+                            {% empty %}
+                            <p class="mt-1 text-[13px] text-[#1a7f37]">✓ 목록 밖에서 더 필요한 것을 찾지 못했어요.</p>
+                            {% endfor %}
+                            <p class="mt-1 text-[11.5px] leading-5 text-[#8e8e93]">AI 는 공고 원문을 보지 못하고, 위 요건과 Studio 에 넣어 둔 이력만 보고 답해요. '일반 지식 · 공고 확인' 은 공고에서 꼭 확인하세요.</p>
+                            {% endif %}
                         </div>
 
                         <details class="mt-3 border-t border-black/[0.06] pt-3">
@@ -165,15 +232,29 @@
                 {% for category, items in catalog %}
                 <div class="mt-5" data-group>
                     <p class="rs-label">{{ category }}</p>
-                    <div class="grid gap-2 md:grid-cols-2">
+                    <div class="grid items-start gap-2 md:grid-cols-2">
                         {% for item in items %}
                         <div class="jb-pick {% if item.added %}added{% endif %}" data-pick="{{ item.name }} {{ item.role }} {{ item.category }}">
-                            <div class="min-w-0">
-                                <p class="truncate text-[14.5px] font-semibold">{{ item.name }} <span class="rs-tag">{{ item.hire_type }}</span></p>
-                                <p class="truncate text-[12.5px] text-[#6e6e73]">{{ item.role }}</p>
+                            <div class="jb-pick-top">
+                                <div class="min-w-0">
+                                    <p class="truncate text-[14.5px] font-semibold">{{ item.name }} <span class="rs-tag">{{ item.hire_type }}</span></p>
+                                    <p class="truncate text-[12.5px] text-[#6e6e73]">{{ item.role }}</p>
+                                </div>
+                                {% if item.added %}<span class="rs-tag open flex-none">✓ 담음</span>
+                                {% else %}<form method="post" action="{% url 'studio:job_catalog_add' item.key %}" class="flex-none">{% csrf_token %}<button class="rs-btn go">담기</button></form>{% endif %}
                             </div>
-                            {% if item.added %}<span class="rs-tag open flex-none">✓ 담음</span>
-                            {% else %}<form method="post" action="{% url 'studio:job_catalog_add' item.key %}" class="flex-none">{% csrf_token %}<button class="rs-btn go">담기</button></form>{% endif %}
+                            {% if item.reqs %}
+                            <details class="mt-1.5">
+                                <summary class="cursor-pointer text-[12px] text-[#6e6e73]">필요한 것 {{ item.reqs|length }}개{% if item.met %} · <span class="jb-ok">충족 {{ item.met }}</span>{% endif %}{% if item.lack %} · <span class="jb-no font-semibold">모자람 {{ item.lack }}</span>{% endif %}{% if item.manual %} · 직접 확인 {{ item.manual }}{% endif %}</summary>
+                                <div class="mt-1.5">
+                                    {% for r in item.reqs %}
+                                    <div class="jb-req"><b class="{% if r.ok %}jb-ok{% elif r.ok == False %}jb-no{% else %}jb-na{% endif %}">{% if r.ok %}✓{% elif r.ok == False %}✗{% else %}·{% endif %}</b>
+                                        <div class="min-w-0"><span>{{ r.text }}</span> <span class="rs-tag">{{ r.label }}</span>{% if r.hint %}<p class="text-[11.5px] leading-5 text-[#8e8e93]">{{ r.hint }}</p>{% endif %}</div></div>
+                                    {% endfor %}
+                                    {% if item.process %}<p class="mt-1 text-[11.5px] leading-5 text-[#8e8e93]">전형: {{ item.process }}</p>{% endif %}
+                                </div>
+                            </details>
+                            {% else %}<p class="mt-1.5 text-[12px] text-[#a1a1a6]">정리된 요건이 없는 곳 (수시 채용 — 공고에서 확인)</p>{% endif %}
                         </div>
                         {% endfor %}
                     </div>
@@ -224,6 +305,16 @@
             card.querySelector('.jb-bar').style.width = `${d.target_total ? Math.round(d.target_done * 100 / d.target_total) : 0}%`;
         } catch (e) { box.checked = !box.checked; alert('저장하지 못했어요. 다시 시도해 주세요.'); }
         box.disabled = false;
+    }));
+    document.querySelectorAll('.jb-review').forEach((btn) => btn.addEventListener('click', async () => {
+        const card = btn.closest('[data-target]'), msg = card.querySelector('.jb-review-msg'), label = btn.textContent;
+        btn.disabled = true; btn.textContent = '점검 중… (20초쯤)'; msg.classList.add('hidden');
+        try {
+            const res = await fetch(btn.dataset.review, { method: 'POST', headers: { 'X-CSRFToken': csrf }, credentials: 'same-origin' });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || '점검하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+            location.hash = card.id; location.reload();
+        } catch (e) { msg.textContent = e.message; msg.classList.remove('hidden'); btn.disabled = false; btn.textContent = label; }
     }));
     const filter = document.getElementById('jb-filter');
     filter.addEventListener('input', () => {

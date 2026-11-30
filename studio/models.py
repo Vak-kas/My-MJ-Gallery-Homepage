@@ -583,6 +583,8 @@ class JobTarget(models.Model):
     category = models.CharField(max_length=40, blank=True)                    # 분야 (방산 · 연구소 …)
     watch = models.BooleanField(default=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="none")
+    ai_review = models.TextField(blank=True)                    # AI 점검 결과(JSON): 요약 + 더 필요한 것
+    ai_reviewed_at = models.DateTimeField(null=True, blank=True)
     order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

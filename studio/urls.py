@@ -142,6 +142,7 @@ urlpatterns = [
     path('profile/resume/jobs/<int:target_id>/update/', views.job_target_update, name='job_target_update'),
     path('profile/resume/jobs/<int:target_id>/status/', views.job_target_status, name='job_target_status'),
     path('profile/resume/jobs/<int:target_id>/delete/', views.job_target_delete, name='job_target_delete'),
+    path('profile/resume/jobs/<int:target_id>/review/', views.job_target_review, name='job_target_review'),
     path('profile/resume/jobs/<int:target_id>/todos/create/', views.job_todo_create, name='job_todo_create'),
     path('profile/resume/jobs/todos/<int:todo_id>/toggle/', views.job_todo_toggle, name='job_todo_toggle'),
     path('profile/resume/jobs/todos/<int:todo_id>/delete/', views.job_todo_delete, name='job_todo_delete'),

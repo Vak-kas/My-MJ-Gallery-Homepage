@@ -5,6 +5,8 @@
 담아 둔 곳은 새 공고와 다가오는 공채 시기(지난 공고 기준)를 알림으로 받는다.
 """
 
+import json
+
 from django.contrib import messages
 from django.conf import settings
 from django.http import JsonResponse
@@ -13,8 +15,10 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from studio import job_catalog, jobwatch
+from studio import job_catalog, job_review, jobwatch
 from studio.models import JobPosting, JobTarget, JobWatchRun, TargetTodo
+
+from tools import ai
 
 from .common import get_next_order
 from .resume import private_view
@@ -59,6 +63,34 @@ def _progress(todos, spec):
     return done, len(todos)
 
 
+def _ahead(rows):
+    """여러 곳의 아직 안 끝난 것을 같은 것끼리 묶음. rows: [(곳 이름, 분류, 글, 규칙, 충족 여부, 근거, 끝남)].
+
+    같은 규칙(예: 말하기 시험)이나 같은 글이면 한 줄로 합치고, 모자란 것(내 정보로 미충족이 확인된 것) → 필요한 곳이 많은 순.
+    """
+    labels = dict(TargetTodo.CATEGORY_CHOICES)
+    merged = {}
+    for place, category, text, rule, ok, hint, done in rows:
+        if done:
+            continue
+        row = merged.setdefault(rule or text, {"text": text, "category": labels.get(category, ""), "lack": ok is False, "hint": hint, "places": []})
+        if len(text) < len(row["text"]):
+            row["text"] = text  # 덧붙인 말이 없는 가장 짧은 글을 대표로
+        if place not in row["places"]:
+            row["places"].append(place)
+    return sorted(merged.values(), key=lambda r: (not r["lack"], -len(r["places"]), r["text"]))
+
+
+def _preview(item, spec):
+    """추천 목록의 한 곳: 담기 전에 요건마다 내 정보로 충족 여부를 미리 봄."""
+    labels = dict(TargetTodo.CATEGORY_CHOICES)
+    reqs = []
+    for category, text, rule in job_catalog.todos_for(item)[:len(item.get("todos") or [])]:  # 어디에나 들어가는 것(뒤쪽)은 뺌
+        ok, hint = job_catalog.check(rule, spec)
+        reqs.append({"category": category, "label": labels.get(category, ""), "text": text, "rule": rule, "ok": ok, "hint": hint})
+    return reqs
+
+
 @private_view
 def job_board(request):
     today = timezone.localdate()
@@ -79,15 +111,27 @@ def job_board(request):
         target.next = next_window.get(target.id)
         target.window_list = list(target.windows.all())
         target.catalog = job_catalog.BY_KEY.get(target.catalog_key)
+        target.lack = sum(1 for todo in target.todo_list if todo.auto_ok is False and not todo.done)
+        target.review = job_review.load(target.ai_review, {todo.text for todo in target.todo_list})
     have = {t.catalog_key for t in targets if t.catalog_key}
-    catalog = {}
+    catalog, catalog_rows = {}, []
     for item in job_catalog.CATALOG:
-        catalog.setdefault(item["category"], []).append({**item, "added": item["key"] in have, "todo_count": len(item.get("todos") or [])})
+        reqs = _preview(item, spec)
+        catalog_rows += [(item["name"], r["category"], r["text"], r["rule"], r["ok"], r["hint"], r["ok"] is True) for r in reqs]
+        catalog.setdefault(item["category"], []).append({
+            **item, "added": item["key"] in have, "reqs": reqs,
+            "met": sum(r["ok"] is True for r in reqs), "lack": sum(r["ok"] is False for r in reqs), "manual": sum(r["ok"] is None for r in reqs)})
+    # 먼저 챙길 것: 담은 곳이 있으면 그 곳들 기준, 없으면 추천 목록 전체 기준
+    if targets:
+        ahead = _ahead([(t.name, todo.category, todo.text, todo.rule, todo.auto_ok, todo.hint, todo.is_done) for t in targets for todo in t.todo_list])
+    else:
+        ahead = _ahead(catalog_rows)
     postings = [p for t in targets for p in t.open_postings]
     last = JobWatchRun.objects.exclude(source="start").first()
     return render(request, "studio/profile_jobs.html", {
         "targets": targets, "catalog": list(catalog.items()), "catalog_total": len(job_catalog.CATALOG), "catalog_left": len(job_catalog.CATALOG) - len(have),
         "postings": sorted(postings, key=lambda p: (p.deadline or today, -p.id))[:40], "new_count": sum(1 for p in postings if p.is_new),
+        "ahead": ahead, "ahead_lack": sum(1 for row in ahead if row["lack"]), "ai_ready": bool(settings.ANTHROPIC_API_KEY),
         "upcoming": upcoming[:8], "spec": spec, "basis": job_catalog.BASIS, "last_run": last, "saramin": bool(settings.SARAMIN_API_KEY),
         "status_choices": JobTarget.STATUS_CHOICES, "source_choices": JobTarget.SOURCE_CHOICES, "grade_choices": [g for g in GRADES if g],
         "category_choices": TargetTodo.CATEGORY_CHOICES, "today": today,
@@ -204,6 +248,27 @@ def job_todo_delete(request, todo_id):
     target_id = todo.target_id
     todo.delete()
     return _back(f"#target-{target_id}")
+
+
+@require_POST
+@private_view
+def job_target_review(request, target_id):
+    """AI 점검: 이 곳의 요건·전형과 내 이력을 견주어 목록에 없는데 더 필요한 것을 찾아 저장."""
+    target = get_object_or_404(JobTarget, id=target_id)
+    todos = list(target.todos.all())
+    _progress(todos, job_catalog.my_spec())
+    item = job_catalog.BY_KEY.get(target.catalog_key) or {}
+    content = job_review.build_content(target, todos, item.get("process", ""))
+    try:
+        ai.check(request.user, len(content))
+        raw = ai.call(request.user, "career", system=job_review.SYSTEM, tool=job_review.TOOL, content=content, max_tokens=2500)
+    except ai.AIError as exc:
+        return JsonResponse({"error": str(exc)}, status=getattr(exc, "status", 400) or 400)
+    result = job_review.clean(raw, [todo.text for todo in todos])
+    target.ai_review = json.dumps(result, ensure_ascii=False)
+    target.ai_reviewed_at = timezone.now()
+    target.save(update_fields=["ai_review", "ai_reviewed_at"])
+    return JsonResponse({"ok": True, "count": len(result["items"])})
 
 
 @require_POST
