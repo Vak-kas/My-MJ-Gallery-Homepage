@@ -56,7 +56,7 @@ class ErrorPageTests(TestCase):
 
 
 class ResumePageTests(TestCase):
-    def test_resume_page_is_placeholder_not_500(self):
+    def test_resume_page_opens_for_admin(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
 
@@ -64,7 +64,7 @@ class ResumePageTests(TestCase):
         self.client.force_login(admin)
         res = self.client.get(reverse("studio:profile_resume"))
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "아직 준비 중인 페이지예요")
+        self.assertContains(res, "관리자만 볼 수 있어요")
 
 
 class ContactWidgetTests(TestCase):

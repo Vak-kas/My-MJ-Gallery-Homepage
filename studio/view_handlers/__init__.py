@@ -13,7 +13,30 @@ from .profile import (
     profile_link_delete,
     profile_link_toggle_visibility,
     profile_link_toggle_primary,
+)
+from .jobs import (
+    job_board,
+    job_check_now,
+    job_import,
+    job_posting_hide,
+    job_postings_seen,
+    job_target_create,
+    job_target_delete,
+    job_target_status,
+    job_target_update,
+)
+from .resume import (
     profile_resume,
+    resume_file_download,
+    resume_file_delete,
+    resume_note_save,
+    role_create,
+    role_update,
+    role_delete,
+    role_suggest,
+    role_todo_create,
+    role_todo_toggle,
+    role_todo_delete,
 )
 from .career import (
     career,

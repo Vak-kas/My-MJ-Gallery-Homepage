@@ -291,11 +291,6 @@ def profile_link_toggle_primary(request, link_id):
 
 
 @admin_view
-def profile_resume(request):
-    return render(request, "studio/profile_resume.html")
-
-
-@admin_view
 def profile_contact_reorder(request):
     """연락처 드래그 정렬 저장 (같은 종류 안에서). body: {"ordered_ids": [...]}"""
     if request.method != "POST":

@@ -315,6 +315,9 @@ TURN_PORT = int(os.getenv("TURN_PORT", "3478"))
 # QR AI 스타일 추천 (Claude API). 키가 없으면 AI 추천 버튼만 꺼짐
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+
+# 채용 공고 확인 (Studio › Profile › Resume › 지원처): 사람인 공식 API 키 — 없으면 공공기관(잡알리오)만 자동 확인
+SARAMIN_API_KEY = os.getenv("SARAMIN_API_KEY", "")
 # AI 사이트 전체 하루 예산(달러) — 넘으면 그날은 관리자 말고 AI 기능이 멈춤. 비용은 아래 단가로 어림한 값
 AI_DAILY_BUDGET_USD = float(os.getenv("AI_DAILY_BUDGET_USD", "1") or 0)
 AI_PRICE_INPUT_PER_MTOK = float(os.getenv("AI_PRICE_INPUT_PER_MTOK", "1") or 0)

@@ -500,3 +500,192 @@ class SiteSetting(models.Model):
 
     def __str__(self):
         return "SiteSetting"
+
+
+# ── 이력서·목표 직무 (관리자만 — 공개 화면 어디에도 쓰지 않음) ─────────────
+
+def _resume_storage():
+    from tools.storage import private_storage  # nginx 가 서빙하는 media/ 밖(private_media/)에 둠
+    return private_storage()
+
+
+class ResumeFile(models.Model):
+    """이력서 파일. 공개 URL 이 없고 관리자 전용 뷰로만 내려받음."""
+
+    title = models.CharField(max_length=120, blank=True)
+    file = models.FileField(upload_to="resume/", storage=_resume_storage, max_length=255)
+    original_name = models.CharField(max_length=255, blank=True)
+    size = models.PositiveIntegerField(default=0)
+    note = models.CharField(max_length=300, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self):
+        return self.title or self.original_name
+
+
+class ResumeNote(models.Model):
+    """비공개 메모 한 장: 희망 분야·강점·조건 등 (직무 추천 때 함께 봄)."""
+
+    text = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.first() or cls()
+
+
+class TargetRole(models.Model):
+    """지원하고 싶은 직무(또는 회사·자리)."""
+
+    STATUS_CHOICES = [
+        ("interested", "관심"),
+        ("preparing", "준비 중"),
+        ("applied", "지원함"),
+        ("passed", "합격"),
+        ("closed", "접음"),
+    ]
+
+    title = models.CharField(max_length=120)
+    organization = models.CharField(max_length=160, blank=True)  # 회사·기관·분야
+    fit_note = models.TextField(blank=True)  # 왜 나와 어울리는지
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="interested")
+    deadline = models.DateField(blank=True, null=True)
+    url = models.URLField(blank=True, max_length=500)
+    from_ai = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class RoleTodo(models.Model):
+    """그 직무에 필요한 것 하나 (할 일)."""
+
+    CATEGORY_CHOICES = [
+        ("skill", "기술·지식"),
+        ("experience", "경험·프로젝트"),
+        ("cert", "자격·어학"),
+        ("document", "서류·포트폴리오"),
+        ("etc", "기타"),
+    ]
+
+    role = models.ForeignKey(TargetRole, on_delete=models.CASCADE, related_name="todos")
+    text = models.CharField(max_length=300)
+    category = models.CharField(max_length=12, choices=CATEGORY_CHOICES, default="etc")
+    done = models.BooleanField(default=False)
+    done_at = models.DateTimeField(blank=True, null=True)
+    due = models.DateField(blank=True, null=True)
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["done", "order", "id"]
+
+    def __str__(self):
+        return self.text
+
+
+# ── 지원처·공고 알림 (관리자만) ─────────────
+
+class JobTarget(models.Model):
+    """지원하려는 곳(회사·기관). 예상 공채 시기와 자동으로 모은 공고가 여기 붙음."""
+
+    GRADE_CHOICES = [("S", "S"), ("A", "A"), ("B", "B"), ("C", "C"), ("", "-")]
+    STATUS_CHOICES = [
+        ("none", "미지원"),
+        ("preparing", "준비 중"),
+        ("applied", "지원함"),
+        ("interview", "면접"),
+        ("passed", "합격"),
+        ("failed", "불합격"),
+        ("skip", "보류"),
+    ]
+    SOURCE_CHOICES = [
+        ("alio", "잡알리오(공공기관)"),
+        ("saramin", "사람인"),
+        ("manual", "직접 확인"),
+    ]
+
+    grade = models.CharField(max_length=1, choices=GRADE_CHOICES, blank=True)
+    name = models.CharField(max_length=120)
+    role = models.CharField(max_length=200, blank=True)        # 목표 직무
+    keywords = models.CharField(max_length=300, blank=True)    # 검색 키워드
+    hire_type = models.CharField(max_length=80, blank=True)    # 신입 공채 · 산학 · 연구직 …
+    careers_url = models.URLField(blank=True, max_length=500)
+    check_note = models.CharField(max_length=300, blank=True)  # 공고에서 확인할 것
+    memo = models.TextField(blank=True)
+    season_text = models.CharField(max_length=300, blank=True)  # "상반기 3/3~3/18, 하반기 8/31~9/13" — 지난 공고 기준
+    aliases = models.CharField(max_length=300, blank=True)      # 공고의 기관·회사 이름과 맞춰 볼 다른 이름 (쉼표)
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="manual")
+    watch = models.BooleanField(default=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="none")
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class HiringWindow(models.Model):
+    """지난 공고 기준 접수 기간(월·일). 해마다 비슷한 때 열린다고 보고 미리 알림."""
+
+    target = models.ForeignKey(JobTarget, on_delete=models.CASCADE, related_name="windows")
+    label = models.CharField(max_length=40, blank=True)
+    start_month = models.PositiveSmallIntegerField()
+    start_day = models.PositiveSmallIntegerField()
+    end_month = models.PositiveSmallIntegerField(blank=True, null=True)
+    end_day = models.PositiveSmallIntegerField(blank=True, null=True)
+    alerted = models.CharField(max_length=20, blank=True)  # 마지막으로 알린 것: "2027-08-31:14"
+
+    class Meta:
+        ordering = ["start_month", "start_day", "id"]
+
+
+class JobPosting(models.Model):
+    """자동으로 모은 채용 공고 한 건 (제목·기관·링크·날짜만, 본문은 저장하지 않음)."""
+
+    target = models.ForeignKey(JobTarget, on_delete=models.CASCADE, related_name="postings")
+    source = models.CharField(max_length=10)
+    external_id = models.CharField(max_length=60)
+    title = models.CharField(max_length=300)
+    org = models.CharField(max_length=160, blank=True)
+    url = models.URLField(max_length=600)
+    posted = models.DateField(blank=True, null=True)
+    deadline = models.DateField(blank=True, null=True)
+    deadline_text = models.CharField(max_length=40, blank=True)
+    first_seen = models.DateTimeField(auto_now_add=True)
+    is_new = models.BooleanField(default=True)
+    hidden = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-first_seen", "-id"]
+        constraints = [models.UniqueConstraint(fields=["source", "external_id", "target"], name="jobposting_unique_per_target")]
+
+    def __str__(self):
+        return self.title
+
+
+class JobWatchRun(models.Model):
+    """공고 확인을 한 번 돌린 기록 (언제·어디서·몇 건·오류)."""
+
+    ran_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    source = models.CharField(max_length=10)
+    ok = models.BooleanField(default=True)
+    found = models.PositiveIntegerField(default=0)
+    new = models.PositiveIntegerField(default=0)
+    message = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-ran_at", "-id"]

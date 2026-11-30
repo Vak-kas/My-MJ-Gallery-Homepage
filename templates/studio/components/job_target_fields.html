@@ -1,0 +1,15 @@
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="lg:col-span-2"><label class="rs-label">기관·기업 *</label><input class="rs-in" name="name" maxlength="120" required value="{{ t.name|default:'' }}" placeholder="예: 한화시스템"></div>
+    <div><label class="rs-label">등급</label><select class="rs-in" name="grade"><option value="">-</option>{% for g in grade_choices %}<option value="{{ g }}" {% if t.grade == g %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></div>
+    <div><label class="rs-label">지원 상태</label><select class="rs-in" name="status">{% for key, label in status_choices %}<option value="{{ key }}" {% if t.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="lg:col-span-2"><label class="rs-label">목표 직무</label><input class="rs-in" name="role" maxlength="200" value="{{ t.role|default:'' }}" placeholder="예: 군·위성통신 SW"></div>
+    <div><label class="rs-label">검색 키워드</label><input class="rs-in" name="keywords" maxlength="300" value="{{ t.keywords|default:'' }}"></div>
+    <div><label class="rs-label">채용 유형</label><input class="rs-in" name="hire_type" maxlength="80" value="{{ t.hire_type|default:'' }}" placeholder="신입 공채 · 산학 · 연구직"></div>
+    <div class="lg:col-span-2"><label class="rs-label">채용 사이트</label><input class="rs-in" type="url" name="careers_url" maxlength="500" value="{{ t.careers_url|default:'' }}" placeholder="https://"></div>
+    <div class="lg:col-span-2"><label class="rs-label">지난 접수 시기 <span class="font-normal">(예상 일정 알림에 씀)</span></label><input class="rs-in" name="season_text" maxlength="300" value="{{ t.season_text|default:'' }}" placeholder="상반기 3/3~3/18, 하반기 8/31~9/13"></div>
+    <div><label class="rs-label">공고 확인 방법</label><select class="rs-in" name="source">{% for key, label in source_choices %}<option value="{{ key }}" {% if t.source == key %}selected{% elif not t and key == 'saramin' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div><label class="rs-label">다른 이름 <span class="font-normal">(공고에 나오는 이름, 쉼표)</span></label><input class="rs-in" name="aliases" maxlength="300" value="{{ t.aliases|default:'' }}" placeholder="예: LIG넥스원"></div>
+    <div class="lg:col-span-2"><label class="rs-label">공고에서 확인할 것</label><input class="rs-in" name="check_note" maxlength="300" value="{{ t.check_note|default:'' }}"></div>
+    <div class="sm:col-span-2 lg:col-span-4"><label class="rs-label">메모 <span class="font-normal">(전형·어학·요건 등)</span></label><textarea class="rs-in" name="memo" rows="4" maxlength="6000">{{ t.memo|default:'' }}</textarea></div>
+    <label class="flex items-center gap-2 text-[13px] sm:col-span-2 lg:col-span-4"><input type="checkbox" name="watch" class="h-4 w-4" {% if not t or t.watch %}checked{% endif %}> 새 공고·예상 일정을 알림으로 받기</label>
+</div>
