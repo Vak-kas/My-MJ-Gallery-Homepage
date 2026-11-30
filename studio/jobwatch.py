@@ -1,6 +1,8 @@
 """지원처의 채용 공고 확인 (Studio › Profile › Resume › 지원처).
 
-- 잡알리오(job.alio.go.kr, 공공기관 채용정보): 최근 공고 목록을 읽어 지원처 이름과 맞는 것만 남김
+- 잡알리오(job.alio.go.kr, 공공기관 채용정보): 기관 이름으로 지난 3년 공고(등록일·마감일)를 찾음 — 진행 중인 것은 새 공고로,
+  끝난 것은 '지난 공고 이력'으로 남기고 그 날짜로 다음 예상 시기를 만듦
+- ETRI 채용공고 게시판(etri.re.kr): ETRI 는 잡알리오에 안 올려서 게시판 목록(제목·등록일)을 읽음
 - 사람인 공식 API(oapi.saramin.co.kr/job-search): .env 의 SARAMIN_API_KEY 가 있을 때만. 회사 이름으로 찾고 진행 중인 것만
 - 회사 채용 사이트(삼성·LG·한화 등)는 화면을 스크립트로 그려서 그냥 읽으면 공고가 안 보임 → 직접 긁지 않음
 - 예상 일정: 지난 공고의 접수 기간(월·일)으로 올해·내년 같은 때를 미리 알림 (D-14·D-3·당일)
@@ -27,6 +29,7 @@ from django.utils import timezone
 from notifications.models import Notification
 from notifications.service import notify
 
+from . import job_reference
 from .models import HiringWindow, JobPosting, JobTarget, JobWatchRun, RoleTodo, TargetRole
 
 logger = logging.getLogger(__name__)
@@ -34,7 +37,16 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "Mozilla/5.0 (compatible; job-watch/1.0)"
 ALIO_LIST = "https://job.alio.go.kr/recruit.do"
 ALIO_VIEW = "https://job.alio.go.kr/recruitview.do?idx={}"
-ALIO_PAGES = 3          # 한 번에 최근 150건
+ALIO_PAGES = 3          # 처음 한 번은 150건(약 3년 치), 그 뒤로는 첫 쪽 50건만
+ALIO_YEARS = 3
+ETRI_LIST = "https://www.etri.re.kr/kor/bbs/list.etri?b_board_id=ETRI39&nowPage={}"
+ETRI_VIEW = "https://www.etri.re.kr/kor/bbs/view.etri?b_board_id=ETRI39&b_idx={}"
+ETRI_NAME = "한국전자통신연구원"
+OPEN_WITHOUT_DEADLINE_DAYS = 30  # 마감일을 모르는 공고는 등록 뒤 이만큼만 '열려 있음'으로 봄
+HISTORY_DAYS = 400               # 지난 공고로 예상 시기를 만들 때 보는 기간 (최근 한 해 남짓)
+# 예상 시기·알림에 쓸 공고: 일반 채용만 (기관장 초빙·박사후·인턴·제한경쟁 등은 이력에는 남기되 알리지 않음)
+SKIP_TITLE = re.compile(r"원장|소장|초빙|박사후|장애인|청년인턴|체험형|연구연수생|계약직|별정직|위촉|기간제|무기계약|특수사업직|대체인력|육아휴직|부설|학연학생|학·연|학위과정")
+WANT_TITLE = re.compile(r"채용|공채|모집|장학생")
 SARAMIN_URL = "https://oapi.saramin.co.kr/job-search"
 SARAMIN_MAX_CALLS = 60  # 한 번 돌릴 때 (하루 한도 500회)
 RUN_EVERY_HOURS = 10
@@ -127,24 +139,70 @@ def parse_alio(page):
     return rows
 
 
-def fetch_alio():
+def fetch_alio(keyword, pages=1, today=None):
+    """기관 이름으로 지난 3년 공고를 찾음 (최근 것부터). 진행 중·마감 모두."""
+    today = today or timezone.localdate()
     rows = []
-    for page_no in range(1, ALIO_PAGES + 1):
-        page = http_get(f"{ALIO_LIST}?{urllib.parse.urlencode({'pageSet': 50, 'pageNo': page_no})}")
-        found = parse_alio(page)
+    for page_no in range(1, pages + 1):
+        query = {"keyword": keyword, "s_date": f"{today.year - ALIO_YEARS}.{today:%m.%d}", "e_date": f"{today:%Y.%m.%d}", "pageSet": 50, "pageNo": page_no}
+        found = parse_alio(http_get(f"{ALIO_LIST}?{urllib.parse.urlencode(query)}"))
         rows += found
-        if len(found) < 10:
+        if len(found) < 50:
             break
     return rows
 
 
+def _korean_name(target):
+    """찾을 때 쓸 이름: 정식 한글 이름 가운데 가장 긴 것 ('ETRI' → '한국전자통신연구원')."""
+    names = [n for n in _match_names(target) if re.search(r"[가-힣]", n)]
+    return names[0] if names else None
+
+
 def check_alio(targets):
-    rows = fetch_alio()
+    found, new, cache = 0, [], {}
+    for target in targets:
+        keyword = _korean_name(target)
+        if not keyword or keyword == ETRI_NAME or _norm(keyword).startswith(_norm(ETRI_NAME)):
+            continue  # ETRI 는 자체 게시판에서
+        if keyword not in cache:
+            first_time = not JobPosting.objects.filter(target=target, source="alio").exists()
+            cache[keyword] = fetch_alio(keyword, pages=ALIO_PAGES if first_time else 1)
+            found += len(cache[keyword])
+        for row in cache[keyword]:
+            if _matches(target, row["org"], row["title"]):
+                new += _save(target, "alio", row["id"], row["title"], row["org"], ALIO_VIEW.format(row["id"]), row["posted"], row["deadline"], row["deadline_text"])
+    return found, new
+
+
+# ── ETRI 채용공고 게시판 ─────────────────────
+
+def parse_etri(page):
+    rows = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, flags=re.S):
+        m = re.search(r"b_idx=(\d+)", tr)
+        cells = [_cell(td) for td in re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.S)]
+        if not m or len(cells) < 5:
+            continue
+        posted = next((d for d in (_date(c) for c in cells[2:]) if d), None)
+        rows.append({"id": m.group(1), "title": cells[1][:300], "posted": posted})
+    return rows
+
+
+def check_etri(targets):
+    targets = [t for t in targets if any(_norm(n) == _norm(ETRI_NAME) for n in _match_names(t))]
+    if not targets:
+        return 0, []
+    first_time = not JobPosting.objects.filter(source="etri").exists()
+    rows = []
+    for page_no in range(1, (3 if first_time else 1) + 1):
+        found = parse_etri(http_get(ETRI_LIST.format(page_no)))
+        rows += found
+        if len(found) < 10:
+            break
     new = []
     for row in rows:
         for target in targets:
-            if _matches(target, row["org"], row["title"]):
-                new += _save(target, "alio", row["id"], row["title"], row["org"], ALIO_VIEW.format(row["id"]), row["posted"], row["deadline"], row["deadline_text"])
+            new += _save(target, "etri", row["id"], row["title"], ETRI_NAME, ETRI_VIEW.format(row["id"]), row["posted"], None, "")
     return len(rows), new
 
 
@@ -198,6 +256,43 @@ def check_saramin(targets):
     return found, new
 
 
+def is_open(posting, today=None):
+    today = today or timezone.localdate()
+    if posting.deadline:
+        return posting.deadline >= today
+    if posting.posted:
+        return (today - posting.posted).days <= OPEN_WITHOUT_DEADLINE_DAYS
+    return (timezone.now() - posting.first_seen).days <= OPEN_WITHOUT_DEADLINE_DAYS if posting.first_seen else True
+
+
+def relevant(target, title):
+    """이 지원처에서 알릴 만한 공고인지: 일반 채용만. 지원처 이름이 'ETRI 석사후연수'·'삼성전자 산학장학생' 처럼 전형을 가리키면 그 전형 공고만."""
+    kinds = [w for w in ("석사후", "박사후", "장학생", "인턴", "위촉") if w in target.name]
+    if kinds:
+        return any(w in title for w in kinds)
+    if "장학생" in title:
+        return False
+    return bool(WANT_TITLE.search(title)) and not SKIP_TITLE.search(title) and "석사후" not in title
+
+
+def apply_reference(target):
+    """코드에 적어 둔 '회사별 지난 접수 기간'(출처 있음)을 이름이 맞는 지원처의 지난 공고 이력으로."""
+    added = 0
+    for company, rounds in job_reference.REFERENCE.items():
+        if not _matches(target, company):
+            continue
+        for label, start, end, source_name, url in rounds:
+            first = datetime.date.fromisoformat(start or end)
+            title = ("" if re.match(r"\d{4}년", label) else f"{first.year}년 ") + label + ("" if re.search(r"채용|공채|모집|장학생", label) else " 채용")
+            _, created = JobPosting.objects.get_or_create(
+                source="ref", external_id=f"{_norm(company)}-{start or ''}-{end or ''}"[:60], target=target,
+                defaults={"title": f"{title} · 출처 {source_name}"[:300], "org": company, "url": url,
+                          "posted": datetime.date.fromisoformat(start) if start else None, "deadline": datetime.date.fromisoformat(end) if end else None,
+                          "deadline_text": "", "is_new": False})
+            added += created
+    return added
+
+
 def _save(target, source, external_id, title, org, url, posted, deadline, deadline_text):
     posting, created = JobPosting.objects.get_or_create(
         source=source, external_id=external_id, target=target,
@@ -206,6 +301,10 @@ def _save(target, source, external_id, title, org, url, posted, deadline, deadli
     if not created and (posting.deadline != deadline or posting.title != title):
         posting.deadline, posting.deadline_text, posting.title = deadline, deadline_text, title
         posting.save(update_fields=["deadline", "deadline_text", "title"])
+    if created and not is_open(posting):  # 이미 끝난 공고는 이력으로만 (새 공고 알림 없음)
+        posting.is_new = False
+        posting.save(update_fields=["is_new"])
+        return []
     return [posting] if created else []
 
 
@@ -234,12 +333,64 @@ def parse_season(text):
     return out
 
 
+def _yday(month, day):
+    return (datetime.date(2001, month, min(day, 28)) - datetime.date(2001, 1, 1)).days
+
+
+def _near(a, b, days):
+    gap = abs(_yday(*a) - _yday(*b))
+    return min(gap, 365 - gap) <= days
+
+
 def sync_windows(target):
+    """직접 적은 '지난 접수 시기'를 예상 시기로 (바뀌었을 때만 다시 만듦), 그다음 모은 지난 공고로 빈 곳을 채움."""
     wanted = parse_season(target.season_text)
-    have = [(w.label, w.start_month, w.start_day, w.end_month, w.end_day) for w in target.windows.all()]
-    if wanted != have:
-        target.windows.all().delete()
-        HiringWindow.objects.bulk_create([HiringWindow(target=target, label=l, start_month=sm, start_day=sd, end_month=em, end_day=ed) for l, sm, sd, em, ed in wanted])
+    manual = [w for w in target.windows.all() if not w.auto]
+    if wanted != [(w.label, w.start_month, w.start_day, w.end_month, w.end_day) for w in manual]:
+        target.windows.filter(auto=False).delete()
+        HiringWindow.objects.bulk_create([HiringWindow(target=target, label=l, start_month=sm, start_day=sd, end_month=em, end_day=ed,
+                                                       basis="직접 적은 지난 접수 시기") for l, sm, sd, em, ed in wanted])
+    apply_reference(target)
+    rebuild_auto_windows(target)
+
+
+def _short_title(title):
+    title = re.sub(r"\s*·\s*출처 .*$", "", title)
+    title = re.sub(r"^\s*(\[[^\]]*\]|\([^)]*\))\s*", "", title)
+    title = re.sub(r"한국전자통신연구원|국방과학연구소|한국항공우주연구원|한국자동차연구원", "", title)
+    return re.sub(r"\s+", " ", re.sub(r"채용\s*공고|공개채용\s*공고|공고$", lambda m: m.group(0).replace(" 공고", "").replace("공고", ""), title)).strip()[:40]
+
+
+def rebuild_auto_windows(target, today=None):
+    """모은 지난 공고(최근 한 해 남짓)의 등록일~마감일을 예상 시기로. 직접 적은 시기와 2주 안쪽으로 겹치면 만들지 않음."""
+    today = today or timezone.localdate()
+    manual = [(w.start_month, w.start_day) for w in target.windows.all() if not w.auto]
+    manual_ends = [(w.end_month, w.end_day) for w in target.windows.all() if not w.auto and w.end_month and w.end_day]
+    keep = {(w.start_month, w.start_day, w.end_month, w.end_day, w.label): w for w in target.windows.all() if w.auto}
+    wanted = {}
+    since = today - datetime.timedelta(days=HISTORY_DAYS)
+    recent = [p for p in target.postings.all() if (p.posted or p.deadline) and (p.posted or p.deadline) >= since]
+    for posting in sorted(recent, key=lambda p: (p.posted or p.deadline, p.id), reverse=True):
+        if not relevant(target, posting.title):
+            continue
+        first = posting.posted or posting.deadline  # 등록일을 모르면 마감일만
+        start = (first.month, first.day)
+        if any(_near(start, m, 14) for m in manual) or any(_near(start, (k[0], k[1]), 20) for k in wanted):
+            continue
+        if not posting.posted and (any(_near(start, e, 5) for e in manual_ends) or any(k[2] and _near(start, (k[2], k[3]), 5) for k in wanted)):
+            continue  # 마감일만 아는 기록이 이미 잡힌 접수 기간의 마감과 같은 때
+        end = (posting.deadline.month, posting.deadline.day) if posting.posted and posting.deadline and posting.deadline >= posting.posted else (None, None)
+        period = f"{first:%Y.%m.%d}" + (f"~{posting.deadline:%m.%d}" if end[0] else (" 등록" if posting.posted else " 마감"))
+        wanted[(start[0], start[1], end[0], end[1], _short_title(posting.title))] = (f"{period} · {posting.title}"[:160], posting.url)
+    for key, window in keep.items():
+        if key not in wanted:
+            window.delete()
+    for key, (basis, url) in wanted.items():
+        if key in keep:
+            if keep[key].basis != basis:
+                HiringWindow.objects.filter(pk=keep[key].pk).update(basis=basis, basis_url=url)
+            continue
+        HiringWindow.objects.create(target=target, label=key[4], start_month=key[0], start_day=key[1], end_month=key[2], end_day=key[3], auto=True, basis=basis, basis_url=url)
 
 
 def _on(year, month, day):
@@ -289,8 +440,9 @@ def send_window_alerts(today=None):
         else:  # 마감 날짜만 아는 경우
             period = f"마감 {window.start_month}/{window.start_day}"
             when = "오늘이 마감일 수 있어요" if days == 0 else f"마감이 {days}일 뒤({item['start']:%m/%d})쯤"
+        basis = f" (근거: {window.basis})" if window.auto and window.basis else ""
         notify(Notification.KIND_CAREER, f"📅 {target.name} {window.label or '채용'} — {when}",
-               f"지난 공고 기준 {period}. 확정 일정이 아니니 채용 사이트에서 공고를 확인하세요.", PAGE_URL)
+               f"지난 공고 기준 {period}{basis}. 확정 일정이 아니니 채용 사이트에서 공고를 확인하세요."[:300], PAGE_URL)
         sent += 1
     return sent
 
@@ -301,7 +453,7 @@ def run(notify_new=True):
     """모든 출처를 한 번 확인. 새 공고는 지원처별로 알림 하나."""
     targets = list(JobTarget.objects.filter(watch=True))
     result = {"new": [], "runs": []}
-    jobs = [("alio", lambda: check_alio(targets))]
+    jobs = [("alio", lambda: check_alio([t for t in targets if t.source == "alio"])), ("etri", lambda: check_etri(targets))]
     if settings.SARAMIN_API_KEY:
         jobs.append(("saramin", lambda: check_saramin([t for t in targets if t.source != "alio"])))
     for source, job in jobs if targets else []:
@@ -313,9 +465,16 @@ def run(notify_new=True):
             logger.warning("공고 확인 실패 (%s)", source, exc_info=True)
             row = JobWatchRun.objects.create(source=source, ok=False, message=str(exc)[:300])
         result["runs"].append(row)
+    for target in targets:  # 모은 지난 공고(와 적어 둔 지난 접수 기간)로 예상 시기를 다시 맞춤
+        apply_reference(target)
+        rebuild_auto_windows(target)
     if notify_new:
         by_target, told = {}, set()
         for posting in result["new"]:
+            if not relevant(posting.target, posting.title):
+                posting.is_new = False
+                posting.save(update_fields=["is_new"])
+                continue
             if (posting.source, posting.external_id) in told:  # 같은 공고가 같은 회사의 여러 지원처에 걸리면 한 번만 알림
                 continue
             told.add((posting.source, posting.external_id))
@@ -324,7 +483,7 @@ def run(notify_new=True):
             first = postings[0]
             more = f" 외 {len(postings) - 1}건" if len(postings) > 1 else ""
             notify(Notification.KIND_CAREER, f"💼 {target.name} 새 공고: {first.title[:80]}{more}",
-                   f"{first.org} · 마감 {first.deadline_text or '공고 확인'}", PAGE_URL)
+                   f"{first.org} · " + (f"마감 {first.deadline_text}" if first.deadline_text else f"등록 {first.posted:%m.%d}" if first.posted else "마감은 공고 확인"), PAGE_URL)
     result["alerts"] = send_window_alerts()
     JobWatchRun.objects.filter(ran_at__lt=timezone.now() - datetime.timedelta(days=60)).delete()
     return result

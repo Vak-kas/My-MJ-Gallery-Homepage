@@ -77,12 +77,15 @@
                     <form method="post" action="{% url 'studio:job_check_now' %}">{% csrf_token %}<button class="rs-btn go" {% if not targets %}disabled{% endif %}>지금 확인</button></form>
                 </div>
                 <ul class="mt-4 space-y-2 text-[13.5px] leading-6">
-                    <li>✅ <b>공공기관·출연연</b>(ETRI·국가보안기술연구소·ADD·KARI 등): 잡알리오의 최근 공고에서 기관 이름으로 찾아요.
+                    <li>✅ <b>공공기관·출연연</b>(ADD·KARI 등): 잡알리오에서 기관 이름으로 <b>지난 3년 공고</b>(등록일·마감일)까지 찾아요. 진행 중인 것은 새 공고로, 끝난 것은 지난 이력으로 남겨요.
                         {% if runs.alio %}<span class="text-[#8e8e93]">— 마지막 {{ runs.alio.ran_at|date:"m.d H:i" }}, {% if runs.alio.ok %}{{ runs.alio.found }}건 훑음 · 새 공고 {{ runs.alio.new }}건{% else %}<span class="text-[#c4271d]">실패: {{ runs.alio.message }}</span>{% endif %}</span>{% else %}<span class="text-[#8e8e93]">— 아직 확인한 적 없음</span>{% endif %}</li>
+                    <li>✅ <b>ETRI</b>: 잡알리오에 안 올려서 ETRI 채용공고 게시판(제목·등록일)을 읽어요.
+                        {% if runs.etri %}<span class="text-[#8e8e93]">— 마지막 {{ runs.etri.ran_at|date:"m.d H:i" }}, {% if runs.etri.ok %}{{ runs.etri.found }}건 훑음 · 새 공고 {{ runs.etri.new }}건{% else %}<span class="text-[#c4271d]">실패: {{ runs.etri.message }}</span>{% endif %}</span>{% endif %}</li>
                     <li>{% if saramin %}✅{% else %}⚠️{% endif %} <b>회사</b>(삼성·LG·한화·LIG·현대 등): 사람인 공식 API 로 회사 이름을 찾아 진행 중인 공고만 모아요.
                         {% if saramin %}{% if runs.saramin %}<span class="text-[#8e8e93]">— 마지막 {{ runs.saramin.ran_at|date:"m.d H:i" }}, {% if runs.saramin.ok %}{{ runs.saramin.found }}건 훑음 · 새 공고 {{ runs.saramin.new }}건{% else %}<span class="text-[#c4271d]">실패: {{ runs.saramin.message }}</span>{% endif %}</span>{% else %}<span class="text-[#8e8e93]">— 아직 확인한 적 없음</span>{% endif %}
                         {% else %}<span class="text-[#8a5300]">— <b>아직 꺼져 있어요.</b> <a href="https://oapi.saramin.co.kr/" target="_blank" rel="noopener noreferrer" class="underline">oapi.saramin.co.kr</a> 에서 무료 키를 받아 서버 <code>.env</code> 에 <code>SARAMIN_API_KEY</code> 로 넣으면 켜져요. 그때까지 회사는 아래 <b>예상 일정 알림</b>만 받아요.</span>{% endif %}</li>
-                    <li>📅 <b>예상 일정</b>: 지난 공고의 접수 기간으로 같은 때를 미리 알려 줘요(14일 전·3일 전·당일). 확정 일정이 아니에요.</li>
+                    <li>🗂 <b>회사의 지난 공채</b>(삼성·LG·현대차·현대모비스·한화·LIG·KT 등 16곳): 공개된 공고·기사에서 <b>2025~2026년 실제 접수 기간</b>을 출처와 함께 넣어 뒀어요. 지원처를 펼치면 '지난 공고 이력'에서 출처를 눌러 볼 수 있어요.</li>
+                    <li>📅 <b>예상 일정</b>: <b>실제로 모은 지난 공고</b>의 등록일~마감일과 직접 적어 둔 지난 접수 시기로, 같은 때를 미리 알려 줘요(14일 전·3일 전·당일). 어떤 공고를 근거로 했는지 같이 보여 줘요. 확정 일정이 아니에요.</li>
                 </ul>
                 <p class="mt-3 text-[12px] leading-5 text-[#8e8e93]">자동 확인 {{ auto_count }}곳 · 예상 일정만 {{ manual_count }}곳. 회사 채용 사이트(삼성·LG 등)는 화면을 스크립트로 그려서 직접 긁어 올 수 없어요 — 회사 이름 옆 링크로 직접 확인하세요. 모으는 것은 제목·기관·링크·날짜뿐이에요.</p>
             </section>
@@ -100,7 +103,7 @@
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="text-[14.5px] font-semibold leading-6 hover:underline">{% if p.is_new %}<span class="rs-tag new">NEW</span> {% endif %}{{ p.title }}</a>
-                                    <p class="mt-0.5 text-[12.5px] text-[#6e6e73]">{{ p.org }} · <a href="#target-{{ p.target_id }}" class="text-[#0066cc]">{{ p.target.name }}</a> · {% if p.source == 'alio' %}잡알리오{% else %}사람인{% endif %}{% if p.posted %} · 등록 {{ p.posted|date:"m.d" }}{% endif %}</p>
+                                    <p class="mt-0.5 text-[12.5px] text-[#6e6e73]">{{ p.org }} · <a href="#target-{{ p.target_id }}" class="text-[#0066cc]">{{ p.target.name }}</a> · {% if p.source == 'alio' %}잡알리오{% elif p.source == 'etri' %}ETRI 게시판{% elif p.source == 'ref' %}지난 공고 기록{% else %}사람인{% endif %}{% if p.posted %} · 등록 {{ p.posted|date:"m.d" }}{% endif %}</p>
                                 </div>
                                 <div class="flex flex-none items-center gap-2">
                                     <span class="rs-tag {% if p.days_left is not None and p.days_left <= 7 %}soon{% endif %}">{% if p.days_left is None %}{{ p.deadline_text|default:"마감 확인" }}{% elif p.days_left == 0 %}오늘 마감{% else %}D-{{ p.days_left }}{% endif %}</span>
@@ -123,6 +126,7 @@
                             <div class="min-w-0">
                                 <a href="#target-{{ u.target.id }}" class="text-[14.5px] font-semibold">{% if u.target.grade %}<span class="jb-grade g-{{ u.target.grade }}">{{ u.target.grade }}</span> {% endif %}{{ u.target.name }}</a>
                                 <span class="text-[12.5px] text-[#6e6e73]">{{ u.window.label }}</span>
+                                <p class="mt-0.5 text-[11.5px] leading-5 text-[#8e8e93]">근거: {% if u.window.auto %}{% if u.window.basis_url %}<a href="{{ u.window.basis_url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ u.window.basis }} ↗</a>{% else %}{{ u.window.basis }}{% endif %}{% else %}직접 적은 지난 접수 시기 ({{ u.target.season_text|truncatechars:50 }}){% endif %}</p>
                             </div>
                             <div class="flex items-center gap-2 text-[12.5px] text-[#6e6e73]">
                                 <span>{% if u.window.end_month %}{{ u.start|date:"Y.m.d" }} ~ {{ u.end|date:"m.d" }}{% else %}~ {{ u.start|date:"Y.m.d" }} 마감{% endif %}</span>
@@ -189,6 +193,17 @@
                         </div>
                         <details class="mt-2">
                             <summary class="cursor-pointer text-[12.5px] text-[#8e8e93]">자세히 · 고치기</summary>
+                            <div class="mt-2 rounded-xl bg-[#f7f7f9] p-3">
+                                <p class="rs-label">🗂 지난 공고 이력 <span class="font-normal">(실제로 모은 것)</span></p>
+                                {% for p in t.history %}
+                                <p class="text-[12.5px] leading-6"><span class="tabular-nums text-[#6e6e73]">{% if p.posted %}{{ p.posted|date:"Y.m.d" }}{% else %}날짜 모름{% endif %}{% if p.deadline %} ~ {{ p.deadline|date:"m.d" }}{% endif %}</span> <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ p.title }}</a></p>
+                                {% empty %}
+                                <p class="text-[12.5px] leading-6 text-[#8e8e93]">{% if t.source == 'alio' %}아직 모은 공고가 없어요. '지금 확인'을 누르면 지난 3년 치를 찾아와요.{% elif t.source == 'saramin' %}{% if saramin %}아직 모은 공고가 없어요.{% else %}이 회사는 날짜가 확인된 지난 신입 공고를 찾지 못했어요(수시 채용 위주일 수 있어요). 사람인 키를 넣으면 그때부터 공고가 쌓여요.{% endif %}{% else %}자동으로 모으지 않는 곳이에요.{% endif %}</p>
+                                {% endfor %}
+                                {% if t.history_more %}<p class="text-[12px] text-[#8e8e93]">… 그 전 {{ t.history_more }}건 더 있음</p>{% endif %}
+                                {% if t.window_list %}<p class="rs-label mt-3">📅 이 이력으로 잡은 예상 시기</p>
+                                {% for w in t.window_list %}<p class="text-[12.5px] leading-6">{{ w.start_month }}/{{ w.start_day }}{% if w.end_month %}~{{ w.end_month }}/{{ w.end_day }}{% else %}{% if not w.auto %} 마감{% endif %}{% endif %} <b>{{ w.label }}</b> <span class="text-[#8e8e93]">← {% if w.auto %}{{ w.basis }}{% else %}직접 적은 시기{% endif %}</span></p>{% endfor %}{% endif %}
+                            </div>
                             {% if t.memo %}<p class="mt-2 whitespace-pre-line rounded-xl bg-[#f7f7f9] p-3 text-[13px] leading-6 text-[#424245]">{{ t.memo }}</p>{% endif %}
                             <form method="post" action="{% url 'studio:job_target_update' t.id %}" class="mt-3">
                                 {% csrf_token %}
