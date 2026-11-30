@@ -16,27 +16,25 @@ from .profile import (
 )
 from .jobs import (
     job_board,
+    job_catalog_add,
     job_check_now,
-    job_import,
     job_posting_hide,
     job_postings_seen,
     job_target_create,
     job_target_delete,
     job_target_status,
     job_target_update,
+    job_todo_create,
+    job_todo_delete,
+    job_todo_toggle,
 )
 from .resume import (
     profile_resume,
-    resume_file_download,
+    resume_answer_create,
+    resume_answer_delete,
+    resume_answer_save,
     resume_file_delete,
-    resume_note_save,
-    role_create,
-    role_update,
-    role_delete,
-    role_suggest,
-    role_todo_create,
-    role_todo_toggle,
-    role_todo_delete,
+    resume_file_download,
 )
 from .career import (
     career,

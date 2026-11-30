@@ -526,35 +526,16 @@ class ResumeFile(models.Model):
         return self.title or self.original_name
 
 
-class ResumeNote(models.Model):
-    """비공개 메모 한 장: 희망 분야·강점·조건 등 (직무 추천 때 함께 봄)."""
+class ResumeAnswer(models.Model):
+    """이력서·자기소개서 문항 하나에 내가 써 둔 글. 자주 나오는 문항은 미리 목록에 있고(key), 내가 만든 문항은 key 가 비어 있음."""
 
+    GROUP_CHOICES = [("resume", "이력서 항목"), ("essay", "자기소개서 문항"), ("interview", "면접 준비"), ("custom", "내가 만든 문항")]
+
+    key = models.CharField(max_length=40, blank=True, db_index=True)
+    group = models.CharField(max_length=10, choices=GROUP_CHOICES, default="custom")
+    title = models.CharField(max_length=200)
     text = models.TextField(blank=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    @classmethod
-    def load(cls):
-        return cls.objects.first() or cls()
-
-
-class TargetRole(models.Model):
-    """지원하고 싶은 직무(또는 회사·자리)."""
-
-    STATUS_CHOICES = [
-        ("interested", "관심"),
-        ("preparing", "준비 중"),
-        ("applied", "지원함"),
-        ("passed", "합격"),
-        ("closed", "접음"),
-    ]
-
-    title = models.CharField(max_length=120)
-    organization = models.CharField(max_length=160, blank=True)  # 회사·기관·분야
-    fit_note = models.TextField(blank=True)  # 왜 나와 어울리는지
-    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="interested")
-    deadline = models.DateField(blank=True, null=True)
-    url = models.URLField(blank=True, max_length=500)
-    from_ai = models.BooleanField(default=False)
+    limit = models.PositiveIntegerField(blank=True, null=True)  # 목표 글자 수 (예: 700)
     order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -564,33 +545,6 @@ class TargetRole(models.Model):
 
     def __str__(self):
         return self.title
-
-
-class RoleTodo(models.Model):
-    """그 직무에 필요한 것 하나 (할 일)."""
-
-    CATEGORY_CHOICES = [
-        ("skill", "기술·지식"),
-        ("experience", "경험·프로젝트"),
-        ("cert", "자격·어학"),
-        ("document", "서류·포트폴리오"),
-        ("etc", "기타"),
-    ]
-
-    role = models.ForeignKey(TargetRole, on_delete=models.CASCADE, related_name="todos")
-    text = models.CharField(max_length=300)
-    category = models.CharField(max_length=12, choices=CATEGORY_CHOICES, default="etc")
-    done = models.BooleanField(default=False)
-    done_at = models.DateTimeField(blank=True, null=True)
-    due = models.DateField(blank=True, null=True)
-    order = models.PositiveIntegerField(default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["done", "order", "id"]
-
-    def __str__(self):
-        return self.text
 
 
 # ── 지원처·공고 알림 (관리자만) ─────────────
@@ -625,6 +579,8 @@ class JobTarget(models.Model):
     season_text = models.CharField(max_length=300, blank=True)  # "상반기 3/3~3/18, 하반기 8/31~9/13" — 지난 공고 기준
     aliases = models.CharField(max_length=300, blank=True)      # 공고의 기관·회사 이름과 맞춰 볼 다른 이름 (쉼표)
     source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="manual")
+    catalog_key = models.CharField(max_length=40, blank=True, db_index=True)  # 추천 목록에서 담은 곳이면 그 항목
+    category = models.CharField(max_length=40, blank=True)                    # 분야 (방산 · 연구소 …)
     watch = models.BooleanField(default=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="none")
     order = models.PositiveIntegerField(default=0)
@@ -636,6 +592,34 @@ class JobTarget(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class TargetTodo(models.Model):
+    """그 지원처에 지원하려면 갖춰야 할 것 하나. rule 이 있으면 Studio 에 이미 넣어 둔 내 정보(학점·어학·학위)로 저절로 확인."""
+
+    CATEGORY_CHOICES = [
+        ("lang", "어학"),
+        ("grade", "학점·학위"),
+        ("paper", "논문·실적"),
+        ("test", "필기·코딩"),
+        ("document", "서류"),
+        ("etc", "기타"),
+    ]
+
+    target = models.ForeignKey(JobTarget, on_delete=models.CASCADE, related_name="todos")
+    text = models.CharField(max_length=300)
+    category = models.CharField(max_length=10, choices=CATEGORY_CHOICES, default="etc")
+    rule = models.CharField(max_length=200, blank=True)  # 자동 확인 규칙(JSON): {"kind": "gpa", "min": 3.0, "scale": 4.5}
+    done = models.BooleanField(default=False)
+    due = models.DateField(blank=True, null=True)
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.text
 
 
 class HiringWindow(models.Model):
