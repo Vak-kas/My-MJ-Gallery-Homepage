@@ -50,14 +50,17 @@ def _fields(post):
 @private_view
 def job_board(request):
     today = timezone.localdate()
-    targets = list(JobTarget.objects.prefetch_related("windows"))
+    targets = list(JobTarget.objects.prefetch_related("windows", "postings"))
     saramin = bool(settings.SARAMIN_API_KEY)
     counts = {key: 0 for key, _ in JobTarget.STATUS_CHOICES}
     for target in targets:
         counts[target.status] += 1
-        target.auto = target.watch and (target.source == "alio" or (target.source == "saramin" and saramin))
+        target.history = sorted(target.postings.all(), key=lambda p: (p.posted or p.first_seen.date(), p.id), reverse=True)
+        target.auto = target.watch and (target.source == "alio" or (target.source == "saramin" and saramin) or any(p.source == "etri" for p in target.history))
         target.window_list = list(target.windows.all())
-    postings = [p for p in JobPosting.objects.select_related("target").filter(hidden=False)[:300] if p.deadline is None or p.deadline >= today]
+        target.history_more = max(0, len(target.history) - 12)
+        target.history = target.history[:12]
+    postings = [p for p in JobPosting.objects.select_related("target").filter(hidden=False)[:600] if jobwatch.is_open(p, today)]
     for posting in postings:
         posting.days_left = (posting.deadline - today).days if posting.deadline else None
     upcoming = jobwatch.upcoming(today, days=370)

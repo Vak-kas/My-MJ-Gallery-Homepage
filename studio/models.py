@@ -648,6 +648,9 @@ class HiringWindow(models.Model):
     end_month = models.PositiveSmallIntegerField(blank=True, null=True)
     end_day = models.PositiveSmallIntegerField(blank=True, null=True)
     alerted = models.CharField(max_length=20, blank=True)  # 마지막으로 알린 것: "2027-08-31:14"
+    auto = models.BooleanField(default=False)  # 모은 지난 공고에서 저절로 만든 것 (직접 적은 시기는 False)
+    basis = models.CharField(max_length=160, blank=True)  # 근거: "2026.09.02 공고 · [ETRI] 2027년 1차 정규직 공개채용"
+    basis_url = models.URLField(max_length=600, blank=True)
 
     class Meta:
         ordering = ["start_month", "start_day", "id"]
