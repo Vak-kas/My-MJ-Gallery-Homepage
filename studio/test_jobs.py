@@ -438,3 +438,90 @@ class BoardTests(JobTestBase):
         self.client.logout()
         for path in ("/", "/sitemap.xml"):
             self.assertNotIn("비밀메모-라마바", self.client.get(path).content.decode(errors="ignore"))
+
+
+@override_settings(ANTHROPIC_API_KEY="test-key")
+class ReadinessTests(JobTestBase):
+    """요건 미리 보기 · 먼저 챙길 것 · AI 점검."""
+
+    def test_catalog_shows_each_requirement_checked_before_adding(self):
+        Education.objects.create(school_name="한밭대학교", degree="master", status="enrolled", gpa="4.1/4.5")
+        res = self.client.get(reverse("studio:job_board"))
+        picks = {item["key"]: item for _, items in res.context["catalog"] for item in items}
+        lig = {r["text"]: r["ok"] for r in picks["lig"]["reqs"]}
+        self.assertIs(lig["최종 학위 평점 3.0/4.5 이상"], True)
+        self.assertIs(lig["공인어학성적 보유 (최저점은 공고에 없음)"], False)
+        self.assertEqual((picks["lig"]["met"], picks["lig"]["lack"]), (1, 1))
+        self.assertNotIn("이력서·자기소개서 문항 써 두기 (Resume 의 문항 답변)", lig)   # 어디에나 들어가는 것은 미리 보기에서 뺌
+        self.assertEqual(picks["ucast"]["reqs"], [])
+        # 담은 곳이 없으면 추천 목록 전체 기준: 삼성 여러 곳의 말하기 시험이 한 줄로, 모자란 것이 먼저
+        ahead = res.context["ahead"]
+        self.assertTrue(ahead[0]["lack"])
+        speaking = next(row for row in ahead if row["text"] == "OPIc 또는 토익스피킹 성적")
+        self.assertGreaterEqual(len(speaking["places"]), 4)
+        self.assertIn("삼성전자 MX", speaking["places"])
+        self.assertContains(res, "먼저 챙길 것")
+        self.assertContains(res, "모자람")
+
+    def test_ahead_uses_only_my_targets_and_drops_what_is_done(self):
+        for key in ("samsung-mx", "samsung-network", "kari"):
+            self.client.post(reverse("studio:job_catalog_add", args=[key]))
+        ahead = self.client.get(reverse("studio:job_board")).context["ahead"]
+        speaking = next(row for row in ahead if "토익스피킹 성적" in row["text"] and "삼성" in row["text"])
+        self.assertEqual(sorted(speaking["places"]), ["삼성전자 MX", "삼성전자 네트워크"])
+        self.assertTrue(speaking["lack"])
+        self.assertFalse(any("LIG" in place for row in ahead for place in row["places"]))
+        Certification.objects.create(name="OPIc", score="IH")
+        ahead = self.client.get(reverse("studio:job_board")).context["ahead"]
+        self.assertFalse(any("토익스피킹 성적" in row["text"] for row in ahead))   # 충족하면 빠짐
+        self.assertEqual([row["text"] for row in ahead if row["lack"]], ["석사 이상 (졸업예정 포함)"])   # 학력을 안 넣어 남은 것 (KARI)
+
+    def test_ai_review_sends_requirements_and_career_then_saves_and_shows(self):
+        Education.objects.create(school_name="한밭대학교", degree="master", status="enrolled", gpa="4.1/4.5")
+        self.client.post(reverse("studio:job_catalog_add", args=["samsung-mx"]))
+        target = JobTarget.objects.get()
+        existing = target.todos.first().text
+        answer = {"content": [{"type": "tool_use", "input": {"summary": "요건 3개 가운데 0개 충족.", "items": [
+            {"text": "C/C++ 프로젝트 한 건을 저장소로 정리", "category": "document", "source": "process", "basis": "전형에 SW 역량테스트가 있음", "priority": "mid"},
+            {"text": "OPIc IM2 이상 취득", "category": "lang", "source": "requirement", "basis": "말하기 성적 없음", "priority": "high"},
+            {"text": existing, "category": "lang", "source": "requirement", "basis": "겹침", "priority": "high"},
+            {"text": "이상한 값", "category": "weird", "source": "nope", "basis": "", "priority": "?"}, {"text": " "}, "x"]}}],
+            "usage": {"input_tokens": 100, "output_tokens": 50}}
+        with mock.patch("tools.ai._post", return_value=answer) as post:
+            res = self.client.post(reverse("studio:job_target_review", args=[target.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("no-store", res["Cache-Control"])
+        body = post.call_args[0][0]
+        sent = body["messages"][0]["content"]
+        for text in ("삼성전자 MX", "GSAT", "[미충족]", "한밭대학교", "학점 4.1/4.5"):
+            self.assertIn(text, sent)
+        for secret in ("a@example.com", "admin"):   # 계정·연락처는 안 보냄
+            self.assertNotIn(secret, sent)
+        self.assertIn("객관적", body["system"])
+        target.refresh_from_db()
+        saved = json.loads(target.ai_review)
+        self.assertEqual([i["text"] for i in saved["items"]], ["OPIc IM2 이상 취득", "C/C++ 프로젝트 한 건을 저장소로 정리", "이상한 값"])   # 급한 순, 겹치는 것·빈 것 빠짐
+        self.assertEqual((saved["items"][2]["category"], saved["items"][2]["source"], saved["items"][2]["priority"]), ("etc", "general", "mid"))
+        self.assertIsNotNone(target.ai_reviewed_at)
+        page = self.client.get(reverse("studio:job_board"))
+        self.assertContains(page, "요건 3개 가운데 0개 충족.")
+        self.assertContains(page, "할 일에 더하기")
+        self.client.post(reverse("studio:job_todo_create", args=[target.id]), {"text": "OPIc IM2 이상 취득", "category": "lang"})
+        review = self.client.get(reverse("studio:job_board")).context["targets"][0].review
+        self.assertEqual([i["added"] for i in review["items"]], [True, False, False])
+
+    def test_ai_failure_keeps_the_old_review(self):
+        self.client.post(reverse("studio:job_catalog_add", args=["kari"]))
+        target = JobTarget.objects.get()
+        JobTarget.objects.filter(id=target.id).update(ai_review='{"summary": "전 결과", "items": []}')
+        with mock.patch("tools.ai._post", side_effect=OSError("down")):
+            res = self.client.post(reverse("studio:job_target_review", args=[target.id]))
+        self.assertEqual(res.status_code, 502)
+        self.assertIn("error", res.json())
+        with override_settings(ANTHROPIC_API_KEY=""):
+            self.assertEqual(self.client.post(reverse("studio:job_target_review", args=[target.id])).status_code, 503)
+            self.assertContains(self.client.get(reverse("studio:job_board")), "AI 키가 설정되지 않았어요")
+        target.refresh_from_db()
+        self.assertIn("전 결과", target.ai_review)
+        self.client.logout()
+        self.assertEqual(self.client.post(reverse("studio:job_target_review", args=[target.id])).status_code, 302)
