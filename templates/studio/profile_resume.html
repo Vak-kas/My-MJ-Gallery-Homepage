@@ -1,35 +1,299 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>
+    .rs-card { border-radius: 24px; border: 1px solid rgba(0, 0, 0, 0.06); background: #fff; padding: 24px; }
+    .rs-in { width: 100%; border-radius: 12px; border: 1px solid rgba(0, 0, 0, 0.1); background: #fff; padding: 9px 12px; font-size: 14px; color: #1d1d1f; outline: none; }
+    .rs-in:focus { border-color: #0066cc; }
+    .rs-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: #6e6e73; }
+    .rs-btn { border-radius: 999px; border: 1px solid rgba(0, 0, 0, 0.1); background: #fff; padding: 6px 14px; font-size: 13px; color: #1d1d1f; white-space: nowrap; }
+    .rs-btn:hover { background: #f5f5f7; }
+    .rs-btn.go { background: #0066cc; border-color: #0066cc; color: #fff; font-weight: 600; }
+    .rs-btn.go:hover { background: #0058b0; }
+    .rs-btn.danger { color: #c4271d; }
+    .rs-btn:disabled { opacity: 0.5; }
+    .rs-bar { height: 8px; border-radius: 999px; background: #ececf0; overflow: hidden; }
+    .rs-bar > i { display: block; height: 100%; border-radius: 999px; background: #34c759; transition: width 0.3s; }
+    .rs-tag { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 600; background: #f0f0f3; color: #6e6e73; white-space: nowrap; }
+    .rs-tag.st-interested { background: #f0f0f3; color: #6e6e73; }
+    .rs-tag.st-preparing { background: #e8f1fd; color: #0066cc; }
+    .rs-tag.st-applied { background: #fff3d6; color: #8a5300; }
+    .rs-tag.st-passed { background: #dff5e5; color: #1a7f37; }
+    .rs-tag.st-closed { background: #f0f0f3; color: #a1a1a6; text-decoration: line-through; }
+    .rs-tag.soon { background: #fde8e8; color: #c4271d; }
+    .rs-todo { display: flex; align-items: flex-start; gap: 10px; border-radius: 12px; padding: 7px 8px; }
+    .rs-todo:hover { background: #f7f7f9; }
+    .rs-todo input[type="checkbox"] { margin-top: 3px; height: 17px; width: 17px; flex: 0 0 auto; accent-color: #34c759; cursor: pointer; }
+    .rs-todo.done .rs-todo-text { color: #a1a1a6; text-decoration: line-through; }
+    .rs-todo .rs-x { visibility: hidden; border: 0; background: none; color: #a1a1a6; font-size: 15px; line-height: 1; padding: 2px 4px; }
+    .rs-todo:hover .rs-x { visibility: visible; }
+    .rs-private { border-radius: 16px; border: 1px solid rgba(196, 39, 29, 0.25); background: #fff5f4; padding: 12px 16px; font-size: 13px; line-height: 1.6; color: #8a1f17; }
+    html.theme-dark .rs-card { background: #171a20; border-color: rgba(255, 255, 255, 0.12); }
+    html.theme-dark .rs-in, html.theme-dark .rs-btn { background: #111318; border-color: rgba(255, 255, 255, 0.14); color: #e8e8ea; }
+    html.theme-dark .rs-btn.go { background: #0066cc; color: #fff; }
+    html.theme-dark .rs-bar { background: #2a2a2e; }
+    html.theme-dark .rs-todo:hover { background: #1f232b; }
+    html.theme-dark .rs-private { background: #2a1917; color: #ffb4ac; }
+    html.theme-dark .rs-tag { background: #2a2a2e; color: #c7c7cc; }
+</style>
 <div class="min-h-screen bg-[#f5f5f7] text-[#1d1d1f]">
     <div class="flex">
         {% include "components/studio_sidebar.html" %}
 
         <main class="lg:ml-[260px] min-w-0 flex-1 px-5 sm:px-8 lg:px-14 pt-8 lg:pt-12 pb-24">
-        <div class="mb-8">
-            <a href="{% url 'studio:profile' %}" class="inline-flex items-center gap-2 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">
-                <span class="text-[18px]">←</span>
-                <span>Profile 로 돌아가기</span>
-            </a>
-        </div>
-
-        <section class="mb-8">
-            <p class="text-[12px] uppercase tracking-[0.28em] text-[#0066cc]">PROFILE / RESUME</p>
-            <h1 class="apple-display mt-4 text-[48px] font-semibold tracking-[-0.04em]">Resume.</h1>
-            <p class="mt-3 text-[16px] text-[#6e6e73]">이력서 파일 올리기·공개 설정을 둘 자리예요.</p>
-        </section>
-
-        <section class="rounded-[24px] border border-dashed border-black/[0.15] bg-white p-10 text-center">
-            <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f0f7ff] text-[28px]">🚧</div>
-            <h2 class="mt-5 text-[22px] font-semibold tracking-[-0.02em]">아직 준비 중인 페이지예요</h2>
-            <p class="mx-auto mt-3 max-w-[520px] text-[14px] leading-[1.8] text-[#6e6e73]">시간이 나면 여기에 이력서 PDF 업로드, 메인 화면 공개 여부, 최근 갱신일 표시를 넣을 계획이에요.<br>그때까지는 이력서를 <a href="{% url 'studio:profile_links' %}" class="font-semibold text-[#0066cc] hover:underline">Links</a> 에 외부 링크로 걸어 두면 메인 화면에 나와요.</p>
-            <div class="mt-6 flex flex-wrap justify-center gap-2">
-                <a href="{% url 'studio:profile_basic' %}" class="rounded-full border border-black/[0.1] px-4 py-2 text-[13px] hover:bg-[#f5f5f7]">Basic Info</a>
-                <a href="{% url 'studio:profile_contact' %}" class="rounded-full border border-black/[0.1] px-4 py-2 text-[13px] hover:bg-[#f5f5f7]">Contact</a>
-                <a href="{% url 'studio:profile_links' %}" class="rounded-full border border-black/[0.1] px-4 py-2 text-[13px] hover:bg-[#f5f5f7]">Links</a>
+            {% if messages %}
+            <div id="toast-container" class="fixed right-8 top-8 z-50 space-y-3">
+                {% for message in messages %}
+                <div class="toast-message rounded-2xl border border-black/[0.06] bg-white/90 px-5 py-4 shadow-[0_12px_40px_rgba(0,0,0,0.08)] backdrop-blur-xl">
+                    <p class="text-[14px] {% if message.tags == 'error' %}text-[#c4271d]{% else %}text-[#1d1d1f]{% endif %}">{% if message.tags == 'error' %}⚠ {% else %}✓ {% endif %}{{ message }}</p>
+                </div>
+                {% endfor %}
             </div>
-        </section>
+            {% endif %}
+
+            <section>
+                <p class="text-[12px] uppercase tracking-[0.28em] text-[#0066cc]">PROFILE / RESUME</p>
+                <h1 class="apple-display mt-4 text-[48px] font-semibold leading-[1.02] tracking-[-0.04em]">Resume.</h1>
+                <p class="mt-4 text-[16px] leading-[1.5] text-[#6e6e73]">이력서 파일과, 지원하고 싶은 직무·그 직무에 필요한 것을 정리하는 곳이에요.</p>
+            </section>
+
+            <div class="mt-10 flex gap-10 border-b border-black/[0.06]">
+                <a href="{% url 'studio:profile_basic' %}" class="pb-4 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">Basic Info</a>
+                <a href="{% url 'studio:profile_contact' %}" class="pb-4 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">Contact</a>
+                <a href="{% url 'studio:profile_links' %}" class="pb-4 text-[15px] text-[#6e6e73] transition hover:text-[#1d1d1f]">Links</a>
+                <a href="{% url 'studio:profile_resume' %}" class="border-b-2 border-[#1d1d1f] pb-4 text-[15px] font-medium">Resume</a>
+            </div>
+
+            <p class="rs-private mt-6">🔒 <b>이 화면은 관리자만 볼 수 있어요.</b> 여기 적은 것과 올린 파일은 메인 화면·블로그·검색 어디에도 나오지 않고, 파일에는 공개 주소가 없어요(관리자로 로그인해야만 내려받을 수 있음).</p>
+
+            <!-- ── 목표 직무 요약 ── -->
+            <section class="rs-card mt-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 class="text-[20px] font-semibold tracking-[-0.02em]">🎯 목표 직무와 할 일</h2>
+                        <p class="mt-1 text-[13px] text-[#6e6e73]">직무마다 지원하려면 갖춰야 할 것을 적어 두고 하나씩 끝내요.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        {% if ai_ready %}<button type="button" class="rs-btn" id="rs-ai-btn">✨ 내 이력으로 어울리는 직무 추천</button>{% endif %}
+                        <button type="button" class="rs-btn go" id="rs-add-btn">＋ 직무 추가</button>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center gap-3">
+                    <div class="rs-bar flex-1"><i id="rs-all-bar" style="width: {{ todo_percent }}%"></i></div>
+                    <span class="text-[13px] font-semibold tabular-nums" id="rs-all-count">{{ todo_done }} / {{ todo_total }}</span>
+                </div>
+                {% if upcoming %}
+                <div class="mt-4 border-t border-black/[0.06] pt-4">
+                    <p class="rs-label">⏰ 날짜가 가까운 할 일</p>
+                    <ul class="mt-1 space-y-1 text-[13.5px]">
+                        {% for todo in upcoming %}
+                        <li class="flex flex-wrap items-baseline gap-2"><span class="rs-tag {% if todo.days_left <= 7 %}soon{% endif %}">{% if todo.days_left < 0 %}{{ todo.days_left|cut:"-" }}일 지남{% elif todo.days_left == 0 %}오늘{% else %}D-{{ todo.days_left }}{% endif %}</span><span>{{ todo.text }}</span><a href="#role-{{ todo.role_id }}" class="text-[12px] text-[#0066cc]">{{ todo.role.title }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'studio:role_create' %}" id="rs-add-form" class="mt-5 hidden border-t border-black/[0.06] pt-5">
+                    {% csrf_token %}
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="rs-label">직무 이름 *</label><input class="rs-in" name="title" maxlength="120" required placeholder="예: 무선통신 물리계층 연구원"></div>
+                        <div><label class="rs-label">회사·기관·분야</label><input class="rs-in" name="organization" maxlength="160" placeholder="예: 통신 장비 회사, 정부출연연구소"></div>
+                        <div><label class="rs-label">상태</label><select class="rs-in" name="status">{% for key, label in status_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+                        <div><label class="rs-label">마감·목표일</label><input class="rs-in" type="date" name="deadline"></div>
+                        <div class="sm:col-span-2"><label class="rs-label">공고·참고 링크</label><input class="rs-in" type="url" name="url" maxlength="500" placeholder="https://"></div>
+                        <div class="sm:col-span-2"><label class="rs-label">왜 나와 어울리는지</label><textarea class="rs-in" name="fit_note" rows="3" maxlength="3000" placeholder="내 경험 중 무엇이 맞닿아 있는지, 걱정되는 점은 무엇인지"></textarea></div>
+                    </div>
+                    <div class="mt-3 flex gap-2"><button class="rs-btn go">추가</button><button type="button" class="rs-btn" id="rs-add-cancel">취소</button></div>
+                </form>
+
+                <!-- AI 추천 결과 -->
+                <div id="rs-ai-box" class="mt-5 hidden border-t border-black/[0.06] pt-5">
+                    <p class="text-[12px] leading-5 text-[#8e8e93]">Studio 에 적어 둔 이력(Career·Projects·Skills 등)과 아래 비공개 메모를 AI(Claude)에 보내 추천을 받아요. 연락처·사진·올린 파일은 보내지 않고, 추천 결과는 '추가'를 누른 것만 저장돼요.</p>
+                    <p id="rs-ai-state" class="mt-3 text-[14px] text-[#6e6e73]"></p>
+                    <div id="rs-ai-list" class="mt-3 grid gap-3 lg:grid-cols-2"></div>
+                </div>
+            </section>
+
+            <!-- ── 직무 카드 ── -->
+            <section class="mt-5 space-y-5">
+                {% for role in roles %}
+                <article class="rs-card" id="role-{{ role.id }}" data-role="{{ role.id }}">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="text-[19px] font-semibold tracking-[-0.02em]">{{ role.title }}</h3>
+                                <span class="rs-tag st-{{ role.status }}">{{ role.get_status_display }}</span>
+                                {% if role.days_left is not None %}<span class="rs-tag {% if role.days_left <= 14 %}soon{% endif %}">{% if role.days_left < 0 %}마감 지남{% elif role.days_left == 0 %}오늘 마감{% else %}D-{{ role.days_left }}{% endif %} · {{ role.deadline|date:"Y.m.d" }}</span>{% endif %}
+                                {% if role.from_ai %}<span class="rs-tag">✨ AI 추천</span>{% endif %}
+                            </div>
+                            {% if role.organization %}<p class="mt-1 text-[13.5px] text-[#6e6e73]">{{ role.organization }}</p>{% endif %}
+                            {% if role.fit_note %}<p class="mt-2 whitespace-pre-line text-[14px] leading-6 text-[#424245]">{{ role.fit_note }}</p>{% endif %}
+                            {% if role.url %}<a href="{{ role.url }}" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block break-all text-[13px] text-[#0066cc] hover:underline">{{ role.url|truncatechars:70 }}</a>{% endif %}
+                        </div>
+                        <div class="w-full sm:w-[190px]">
+                            <div class="flex items-center gap-2">
+                                <div class="rs-bar flex-1"><i class="rs-role-bar" style="width: {{ role.percent }}%"></i></div>
+                                <span class="rs-role-count text-[12.5px] font-semibold tabular-nums">{{ role.todo_done }} / {{ role.todo_total }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4">
+                        {% for todo in role.todo_list %}
+                        <div class="rs-todo {% if todo.done %}done{% endif %}">
+                            <input type="checkbox" data-toggle="{% url 'studio:role_todo_toggle' todo.id %}" {% if todo.done %}checked{% endif %} aria-label="{{ todo.text }}">
+                            <div class="min-w-0 flex-1">
+                                <span class="rs-todo-text text-[14.5px] leading-6">{{ todo.text }}</span>
+                                <span class="rs-tag ml-1">{{ todo.get_category_display }}</span>
+                                {% if todo.due %}<span class="rs-tag ml-1">~ {{ todo.due|date:"m.d" }}</span>{% endif %}
+                            </div>
+                            <form method="post" action="{% url 'studio:role_todo_delete' todo.id %}">{% csrf_token %}<button class="rs-x" title="지우기" aria-label="할 일 지우기">✕</button></form>
+                        </div>
+                        {% empty %}
+                        <p class="px-2 text-[13.5px] text-[#8e8e93]">아직 할 일이 없어요. 이 직무에 지원하려면 갖춰야 할 것을 아래에 적어 보세요.</p>
+                        {% endfor %}
+                    </div>
+
+                    <form method="post" action="{% url 'studio:role_todo_create' role.id %}" class="mt-3 flex flex-wrap gap-2">
+                        {% csrf_token %}
+                        <input class="rs-in min-w-[200px] flex-1" name="text" maxlength="300" required placeholder="필요한 것 추가 (예: 5G NR 물리계층 표준 38.211 정리)">
+                        <select class="rs-in !w-auto" name="category" aria-label="종류">{% for key, label in category_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                        <input class="rs-in !w-auto" type="date" name="due" aria-label="기한">
+                        <button class="rs-btn">추가</button>
+                    </form>
+
+                    <details class="mt-4 border-t border-black/[0.06] pt-3">
+                        <summary class="cursor-pointer text-[13px] text-[#6e6e73]">직무 고치기 · 지우기</summary>
+                        <form method="post" action="{% url 'studio:role_update' role.id %}" class="mt-3">
+                            {% csrf_token %}
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div><label class="rs-label">직무 이름 *</label><input class="rs-in" name="title" maxlength="120" required value="{{ role.title }}"></div>
+                                <div><label class="rs-label">회사·기관·분야</label><input class="rs-in" name="organization" maxlength="160" value="{{ role.organization }}"></div>
+                                <div><label class="rs-label">상태</label><select class="rs-in" name="status">{% for key, label in status_choices %}<option value="{{ key }}" {% if key == role.status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+                                <div><label class="rs-label">마감·목표일</label><input class="rs-in" type="date" name="deadline" value="{{ role.deadline|date:'Y-m-d' }}"></div>
+                                <div class="sm:col-span-2"><label class="rs-label">공고·참고 링크</label><input class="rs-in" type="url" name="url" maxlength="500" value="{{ role.url }}"></div>
+                                <div class="sm:col-span-2"><label class="rs-label">왜 나와 어울리는지</label><textarea class="rs-in" name="fit_note" rows="3" maxlength="3000">{{ role.fit_note }}</textarea></div>
+                            </div>
+                            <button class="rs-btn go mt-3">저장</button>
+                        </form>
+                        <form method="post" action="{% url 'studio:role_delete' role.id %}" class="mt-2" onsubmit="return confirm('이 직무와 할 일 {{ role.todo_total }}개를 지울까요?')">{% csrf_token %}<button class="rs-btn danger">직무 지우기</button></form>
+                    </details>
+                </article>
+                {% empty %}
+                <div class="rounded-[24px] border border-dashed border-black/[0.15] bg-white p-8 text-center text-[14px] leading-7 text-[#6e6e73]">아직 목표 직무가 없어요.<br><b>＋ 직무 추가</b>로 직접 적거나{% if ai_ready %}, <b>✨ 추천</b>으로 내 이력에 어울리는 직무와 필요한 것을 받아 보세요{% endif %}.</div>
+                {% endfor %}
+            </section>
+
+            <!-- ── 이력서 파일 · 메모 ── -->
+            <section class="mt-8 grid gap-5 lg:grid-cols-2">
+                <div class="rs-card">
+                    <h2 class="text-[18px] font-semibold tracking-[-0.02em]">📄 이력서 파일</h2>
+                    <p class="mt-1 text-[13px] text-[#6e6e73]">PDF·워드·한글 등 20MB 까지. 버전별로 여러 개 둘 수 있어요.</p>
+                    <form method="post" enctype="multipart/form-data" class="mt-4 space-y-2">
+                        {% csrf_token %}
+                        <input class="rs-in" type="file" name="file" required accept=".pdf,.doc,.docx,.hwp,.hwpx,.txt,.md,.png,.jpg,.jpeg">
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <input class="rs-in" name="title" maxlength="120" placeholder="이름 (예: 국문 이력서 2026 하반기)">
+                            <input class="rs-in" name="note" maxlength="300" placeholder="메모 (어디에 냈는지 등)">
+                        </div>
+                        <button class="rs-btn go">올리기</button>
+                    </form>
+                    <ul class="mt-4 divide-y divide-black/[0.06]">
+                        {% for item in files %}
+                        <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                            <div class="min-w-0">
+                                <p class="truncate text-[14.5px] font-semibold">{{ item.title|default:item.original_name }}</p>
+                                <p class="text-[12px] text-[#8e8e93]">{{ item.original_name }} · {{ item.size|filesizeformat }} · {{ item.uploaded_at|date:"Y.m.d H:i" }}{% if item.note %} · {{ item.note }}{% endif %}</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <a class="rs-btn" href="{% url 'studio:resume_file_download' item.id %}">내려받기</a>
+                                <form method="post" action="{% url 'studio:resume_file_delete' item.id %}" onsubmit="return confirm('이 파일을 지울까요? 되돌릴 수 없어요.')">{% csrf_token %}<button class="rs-btn danger">지우기</button></form>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="py-3 text-[13.5px] text-[#8e8e93]">올린 파일이 없어요.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <form method="post" action="{% url 'studio:resume_note_save' %}" class="rs-card">
+                    {% csrf_token %}
+                    <h2 class="text-[18px] font-semibold tracking-[-0.02em]">📝 비공개 메모</h2>
+                    <p class="mt-1 text-[13px] text-[#6e6e73]">희망 분야·지역·조건, 강점과 약점, 자기소개 초안 등. 직무 추천을 받을 때 함께 참고해요.</p>
+                    <textarea class="rs-in mt-4" name="text" rows="11" maxlength="8000" placeholder="예) 통신·신호처리 쪽 연구개발을 하고 싶음. 대전·수도권. 석사 진학도 고민 중…">{{ note.text }}</textarea>
+                    <div class="mt-3 flex items-center justify-between gap-2">
+                        <span class="text-[12px] text-[#8e8e93]">{% if note.updated_at %}마지막 저장 {{ note.updated_at|date:"Y.m.d H:i" }}{% endif %}</span>
+                        <button class="rs-btn go">메모 저장</button>
+                    </div>
+                </form>
+            </section>
         </main>
     </div>
 </div>
+
+<script>
+(() => {
+    const $ = (id) => document.getElementById(id);
+    const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const CATS = { {% for key, label in category_choices %}{{ key }}: "{{ label|escapejs }}"{% if not forloop.last %}, {% endif %}{% endfor %} };
+
+    document.querySelectorAll('.toast-message').forEach((el) => setTimeout(() => el.remove(), 3500));
+
+    // 직무 추가 폼
+    const addForm = $('rs-add-form');
+    $('rs-add-btn').addEventListener('click', () => { addForm.classList.toggle('hidden'); if (!addForm.classList.contains('hidden')) addForm.querySelector('[name=title]').focus(); });
+    $('rs-add-cancel').addEventListener('click', () => addForm.classList.add('hidden'));
+
+    // 할 일 체크 (새로 고침 없이)
+    document.querySelectorAll('[data-toggle]').forEach((box) => box.addEventListener('change', async () => {
+        const row = box.closest('.rs-todo'), card = box.closest('[data-role]');
+        box.disabled = true;
+        try {
+            const res = await fetch(box.dataset.toggle, { method: 'POST', headers: { 'X-CSRFToken': csrf }, credentials: 'same-origin' });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error();
+            box.checked = d.done; row.classList.toggle('done', d.done);
+            card.querySelector('.rs-role-count').textContent = `${d.role_done} / ${d.role_total}`;
+            card.querySelector('.rs-role-bar').style.width = `${d.role_total ? Math.round(d.role_done * 100 / d.role_total) : 0}%`;
+            $('rs-all-count').textContent = `${d.all_done} / ${d.all_total}`;
+            $('rs-all-bar').style.width = `${d.all_total ? Math.round(d.all_done * 100 / d.all_total) : 0}%`;
+        } catch (e) { box.checked = !box.checked; alert('저장하지 못했어요. 다시 시도해 주세요.'); }
+        box.disabled = false;
+    }));
+
+    // AI 추천
+    const aiBtn = $('rs-ai-btn');
+    if (aiBtn) aiBtn.addEventListener('click', async () => {
+        const box = $('rs-ai-box'), state = $('rs-ai-state'), list = $('rs-ai-list');
+        box.classList.remove('hidden'); list.innerHTML = ''; state.textContent = '이력을 읽고 어울리는 직무를 찾는 중… (20초쯤 걸려요)';
+        aiBtn.disabled = true;
+        try {
+            const res = await fetch("{% url 'studio:role_suggest' %}", { method: 'POST', headers: { 'X-CSRFToken': csrf }, credentials: 'same-origin' });
+            const d = await res.json();
+            if (!res.ok || d.error) { state.textContent = `⚠ ${d.error || '추천을 받지 못했어요.'}`; return; }
+            if (!d.roles.length) { state.textContent = '추천할 직무를 찾지 못했어요. 이력을 더 채우고 다시 해 보세요.'; return; }
+            state.textContent = d.summary || '';
+            list.innerHTML = d.roles.map((r, i) => `
+                <div class="rounded-2xl border border-black/[0.08] p-4" data-sug="${i}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0"><p class="text-[15.5px] font-semibold">${esc(r.title)}</p>${r.organization ? `<p class="text-[12.5px] text-[#6e6e73]">${esc(r.organization)}</p>` : ''}</div>
+                        <button type="button" class="rs-btn go" data-add="${i}">추가</button>
+                    </div>
+                    <p class="mt-2 text-[13.5px] leading-6 text-[#424245]">${esc(r.fit)}</p>
+                    <ul class="mt-2 space-y-1 text-[13px] leading-5">${r.todos.map((t) => `<li>☐ ${esc(t.text)} <span class="rs-tag">${esc(CATS[t.category] || '')}</span></li>`).join('')}</ul>
+                </div>`).join('');
+            list.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+                const r = d.roles[Number(b.dataset.add)];
+                const f = document.createElement('form'); f.method = 'post'; f.action = "{% url 'studio:role_create' %}";
+                const put = (k, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); };
+                put('csrfmiddlewaretoken', csrf); put('title', r.title); put('organization', r.organization || ''); put('fit_note', r.fit || '');
+                put('status', 'interested'); put('from_ai', '1'); put('todos', JSON.stringify(r.todos));
+                document.body.appendChild(f); f.submit();
+            }));
+        } catch (e) { state.textContent = '⚠ 추천을 받지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+        finally { aiBtn.disabled = false; }
+    });
+})();
+</script>
 {% endblock %}

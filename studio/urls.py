@@ -129,4 +129,14 @@ urlpatterns = [
     path('profile/links/<int:link_id>/toggle-primary/', views.profile_link_toggle_primary, name='profile_link_toggle_primary'),
     
     path('profile/resume/', views.profile_resume, name='profile_resume'),
+    path('profile/resume/note/', views.resume_note_save, name='resume_note_save'),
+    path('profile/resume/file/<int:file_id>/', views.resume_file_download, name='resume_file_download'),
+    path('profile/resume/file/<int:file_id>/delete/', views.resume_file_delete, name='resume_file_delete'),
+    path('profile/resume/roles/create/', views.role_create, name='role_create'),
+    path('profile/resume/roles/suggest/', views.role_suggest, name='role_suggest'),
+    path('profile/resume/roles/<int:role_id>/update/', views.role_update, name='role_update'),
+    path('profile/resume/roles/<int:role_id>/delete/', views.role_delete, name='role_delete'),
+    path('profile/resume/roles/<int:role_id>/todos/create/', views.role_todo_create, name='role_todo_create'),
+    path('profile/resume/todos/<int:todo_id>/toggle/', views.role_todo_toggle, name='role_todo_toggle'),
+    path('profile/resume/todos/<int:todo_id>/delete/', views.role_todo_delete, name='role_todo_delete'),
 ]

@@ -500,3 +500,94 @@ class SiteSetting(models.Model):
 
     def __str__(self):
         return "SiteSetting"
+
+
+# ── 이력서·목표 직무 (관리자만 — 공개 화면 어디에도 쓰지 않음) ─────────────
+
+def _resume_storage():
+    from tools.storage import private_storage  # nginx 가 서빙하는 media/ 밖(private_media/)에 둠
+    return private_storage()
+
+
+class ResumeFile(models.Model):
+    """이력서 파일. 공개 URL 이 없고 관리자 전용 뷰로만 내려받음."""
+
+    title = models.CharField(max_length=120, blank=True)
+    file = models.FileField(upload_to="resume/", storage=_resume_storage, max_length=255)
+    original_name = models.CharField(max_length=255, blank=True)
+    size = models.PositiveIntegerField(default=0)
+    note = models.CharField(max_length=300, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self):
+        return self.title or self.original_name
+
+
+class ResumeNote(models.Model):
+    """비공개 메모 한 장: 희망 분야·강점·조건 등 (직무 추천 때 함께 봄)."""
+
+    text = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.first() or cls()
+
+
+class TargetRole(models.Model):
+    """지원하고 싶은 직무(또는 회사·자리)."""
+
+    STATUS_CHOICES = [
+        ("interested", "관심"),
+        ("preparing", "준비 중"),
+        ("applied", "지원함"),
+        ("passed", "합격"),
+        ("closed", "접음"),
+    ]
+
+    title = models.CharField(max_length=120)
+    organization = models.CharField(max_length=160, blank=True)  # 회사·기관·분야
+    fit_note = models.TextField(blank=True)  # 왜 나와 어울리는지
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="interested")
+    deadline = models.DateField(blank=True, null=True)
+    url = models.URLField(blank=True, max_length=500)
+    from_ai = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class RoleTodo(models.Model):
+    """그 직무에 필요한 것 하나 (할 일)."""
+
+    CATEGORY_CHOICES = [
+        ("skill", "기술·지식"),
+        ("experience", "경험·프로젝트"),
+        ("cert", "자격·어학"),
+        ("document", "서류·포트폴리오"),
+        ("etc", "기타"),
+    ]
+
+    role = models.ForeignKey(TargetRole, on_delete=models.CASCADE, related_name="todos")
+    text = models.CharField(max_length=300)
+    category = models.CharField(max_length=12, choices=CATEGORY_CHOICES, default="etc")
+    done = models.BooleanField(default=False)
+    done_at = models.DateTimeField(blank=True, null=True)
+    due = models.DateField(blank=True, null=True)
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["done", "order", "id"]
+
+    def __str__(self):
+        return self.text
