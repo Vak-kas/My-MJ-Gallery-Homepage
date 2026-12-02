@@ -44,6 +44,9 @@ MATH_OCR_MAX_BYTES = 8 * 1024 * 1024
 GUESTBOOK_DAILY_LIMIT = 10
 INLINE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
 INLINE_IMAGE_MAX_SIDE = 2000
+INLINE_VIDEO_MAX_BYTES = 95 * 1024 * 1024   # nginx client_max_body_size 100M 보다 조금 작게
+# ftyp 상자를 쓰지만 동영상이 아닌 것 (HEIC·AVIF 사진)
+_NOT_VIDEO_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"avif", b"avis", b"mif1", b"msf1"}
 
 
 def _normalize_math_ocr_text_to_latex(text: str) -> str:
@@ -873,6 +876,47 @@ def image_upload(request):
 		f"blog/inline/{timezone.now():%Y/%m}/{uuid4().hex}.{ext}",
 		content,
 	)
+	return JsonResponse({"url": default_storage.url(name)})
+
+
+def _video_ext(upload):
+	"""올린 파일의 앞부분을 보고 동영상 확장자를 정함 (mp4 · mov · webm). 동영상이 아니면 None.
+	확장자·파일 이름은 사용자 값을 쓰지 않음 — /media/ 에서 HTML 등으로 서빙되는 일이 없게"""
+	try:
+		upload.seek(0)
+		head = upload.read(12)
+		upload.seek(0)
+	except Exception:
+		return None
+	if head[:4] == b"\x1a\x45\xdf\xa3":
+		return "webm"
+	if len(head) >= 12 and head[4:8] == b"ftyp":
+		brand = head[8:12]
+		if brand in _NOT_VIDEO_BRANDS:
+			return None
+		return "mov" if brand == b"qt  " else "mp4"
+	return None
+
+
+@login_required
+@admin_only
+def video_upload(request):
+	"""본문 동영상을 파일로 저장하고 URL 을 반환. 다시 인코딩하지 않고 그대로 저장 (서버에 ffmpeg 없음)"""
+	if request.method != "POST":
+		return JsonResponse({"error": "method not allowed"}, status=405)
+
+	video = request.FILES.get("video")
+	if not video:
+		return JsonResponse({"error": "video file is required"}, status=400)
+
+	if getattr(video, "size", 0) > INLINE_VIDEO_MAX_BYTES:
+		return JsonResponse({"error": "동영상은 95MB 이하만 올릴 수 있습니다."}, status=400)
+
+	ext = _video_ext(video)
+	if not ext:
+		return JsonResponse({"error": "MP4 · MOV · WebM 동영상만 올릴 수 있습니다."}, status=400)
+
+	name = default_storage.save(f"blog/video/{timezone.now():%Y/%m}/{uuid4().hex}.{ext}", video)
 	return JsonResponse({"url": default_storage.url(name)})
 
 

@@ -4,6 +4,7 @@ import { PluginKey } from '@tiptap/pm/state';
 import Suggestion from '@tiptap/suggestion';
 import { h, placeFloating } from '../dom.js';
 import { insertImageFiles } from './image.js';
+import { insertVideoFiles } from './video.js';
 import { insertMath } from './math.js';
 import { DIVIDER_STYLES, insertDivider } from './divider.js';
 import { CALLOUT_KINDS } from './callout.js';
@@ -12,6 +13,16 @@ const pickImageFiles = (editor) => {
     const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
     input.addEventListener('change', () => {
         insertImageFiles(editor, input.files);
+        input.remove();
+    });
+    document.body.append(input);
+    input.click();
+};
+
+const pickVideoFiles = (editor) => {
+    const input = h('input', { type: 'file', accept: 'video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm', hidden: true });
+    input.addEventListener('change', () => {
+        insertVideoFiles(editor, input.files);
         input.remove();
     });
     document.body.append(input);
@@ -33,6 +44,7 @@ export const BLOCK_ITEMS = [
     { id: 'code', group: '기본 블록', icon: '</>', title: '코드', desc: '``` 로도 시작 가능', keys: 'code codeblock 코드', run: (c) => c.setCodeBlock() },
     { id: 'table', group: '기본 블록', icon: '▦', title: '표', desc: '3×3 표', keys: 'table 표 테이블', run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
     { id: 'image', group: '미디어', icon: '🖼', title: '이미지', desc: '파일 선택 (붙여넣기·끌어놓기도 가능)', keys: 'image picture photo img 이미지 사진 그림', after: (editor) => pickImageFiles(editor) },
+    { id: 'video', group: '미디어', icon: '🎬', title: '동영상', desc: 'MP4 · MOV · WebM, 95MB 까지 (끌어놓기도 가능)', keys: 'video movie mp4 mov clip 동영상 영상 비디오', after: (editor) => pickVideoFiles(editor) },
     { id: 'linkcard', group: '미디어', icon: '🔗', title: '링크 카드', desc: '웹페이지 북마크', keys: 'link bookmark card url 링크 카드 북마크', run: (c) => c.insertContent({ type: 'linkCard' }) },
     { id: 'math', group: '수식', icon: '∑', title: '블록 수식', desc: '빈 줄에서 $$ + 스페이스', keys: 'math equation latex block 수식 블록 방정식', after: (editor) => insertMath(editor, 'block') },
     ...CALLOUT_KINDS.map((k) => ({

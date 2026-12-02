@@ -416,6 +416,7 @@ window.addEventListener('DOMContentLoaded', () => {
         content: contentInput.value,
         api: {
             uploadUrl: "{% url 'blog:image_upload' %}",
+            videoUploadUrl: "{% url 'blog:video_upload' %}",
             urlPreviewUrl: "{% url 'blog:url_preview' %}",
             mathOcrUrl: "{% url 'blog:math_ocr' %}",
             csrfToken,

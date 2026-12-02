@@ -1,4 +1,4 @@
-// 서버 API 호출 모음 (이미지 업로드 / URL 미리보기 / 수식 OCR)
+// 서버 API 호출 모음 (이미지·동영상 업로드 / URL 미리보기 / 수식 OCR)
 
 // 업로드 전에 브라우저에서 먼저 줄여서 요청 크기를 작게 유지 (서버 앞단 용량 제한 대비)
 const shrinkImage = async (blob, maxSide = 2000) => {
@@ -26,7 +26,7 @@ const readJson = async (resp) => {
     }
 };
 
-export const createApi = ({ uploadUrl, urlPreviewUrl, mathOcrUrl, csrfToken }) => {
+export const createApi = ({ uploadUrl, videoUploadUrl, urlPreviewUrl, mathOcrUrl, csrfToken }) => {
     const headers = csrfToken ? { 'X-CSRFToken': csrfToken } : {};
 
     const uploadImage = async (blob, filename = 'image') => {
@@ -39,6 +39,26 @@ export const createApi = ({ uploadUrl, urlPreviewUrl, mathOcrUrl, csrfToken }) =
         }
         return json.url;
     };
+
+    // 동영상은 크기가 커서 진행률을 보여 줘야 함 → fetch 대신 XHR (upload.onprogress)
+    const uploadVideo = (file, onProgress = () => {}) => new Promise((resolve, reject) => {
+        if (!videoUploadUrl) { reject(new Error('동영상 업로드 주소가 없습니다.')); return; }
+        const body = new FormData();
+        body.append('video', file, file.name || 'video');
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', videoUploadUrl);
+        xhr.withCredentials = true;
+        if (csrfToken) xhr.setRequestHeader('X-CSRFToken', csrfToken);
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100))); };
+        xhr.onerror = () => reject(new Error('연결이 끊겼습니다.'));
+        xhr.onload = () => {
+            let json = {};
+            try { json = JSON.parse(xhr.responseText); } catch (_) { /* nginx 오류 페이지 등 */ }
+            if (xhr.status >= 200 && xhr.status < 300 && json.url) resolve(json.url);
+            else reject(new Error(json.error || (xhr.status === 413 ? '동영상이 너무 큽니다.' : `업로드 실패 (${xhr.status})`)));
+        };
+        xhr.send(body);
+    });
 
     const uploadDataUrl = async (dataUrl) => uploadImage(await (await fetch(dataUrl)).blob(), 'inline-image');
 
@@ -58,5 +78,5 @@ export const createApi = ({ uploadUrl, urlPreviewUrl, mathOcrUrl, csrfToken }) =
         return json.latex || '';
     };
 
-    return { uploadImage, uploadDataUrl, fetchUrlPreview, mathOcr };
+    return { uploadImage, uploadVideo, uploadDataUrl, fetchUrlPreview, mathOcr };
 };
