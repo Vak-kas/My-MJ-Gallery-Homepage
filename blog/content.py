@@ -349,6 +349,20 @@ def _render_block(node, tight=False):
 			f'{caption_html}</figure>'
 		)
 
+	if node_type == "video":
+		src = safe_url(attrs.get("src"))
+		if not src:
+			return ""
+		caption = str(attrs.get("caption") or "")
+		caption_html = f'<figcaption class="px-4 py-3 text-sm text-[#8e8e93]">{escape(caption)}</figcaption>' if caption else ""
+		# preload=metadata: 재생을 누르기 전에는 첫 화면·길이만 받음
+		return (
+			f'<figure class="my-5 overflow-hidden rounded-2xl border border-[#e5e5ea] bg-white">'
+			f'<video src="{escape(src)}" controls playsinline preload="metadata" '
+			f'class="block w-full h-auto bg-black" style="max-height:80vh"></video>'
+			f'{caption_html}</figure>'
+		)
+
 	if node_type == "table":
 		colgroup, min_width = _table_colgroup(children)
 		style = f' style="min-width:{min_width}px"' if min_width else ""

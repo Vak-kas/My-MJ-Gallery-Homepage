@@ -873,6 +873,55 @@ class CoverUploadTests(TestCase):
 			self.assertRegex(post.cover_image.name, r"^blog/covers/[0-9a-f]{32}\.jpg$")
 
 
+class VideoUploadTests(TestCase):
+	"""본문 동영상: 관리자만, 앞부분으로 mp4·mov·webm 인지 확인, 이름·확장자는 서버가 정함"""
+
+	MP4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00" + b"\x00" * 64
+	MOV = b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00" + b"\x00" * 64
+	WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
+	HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00" + b"\x00" * 64
+
+	def setUp(self):
+		self.admin = get_user_model().objects.create_superuser("vid", "v@x.kr", "pw-for-tests-only")
+		self.client.force_login(self.admin)
+
+	def _upload(self, name, data, content_type="video/mp4"):
+		from django.core.files.uploadedfile import SimpleUploadedFile
+		return self.client.post(reverse("blog:video_upload"), {"video": SimpleUploadedFile(name, data, content_type=content_type)})
+
+	def test_saved_with_server_chosen_name(self):
+		with self.settings(MEDIA_ROOT=__import__("tempfile").mkdtemp()):
+			for name, data, ext in (("evil.html", self.MP4, "mp4"), ("a.mov", self.MOV, "mov"), ("a.bin", self.WEBM, "webm")):
+				res = self._upload(name, data)
+				self.assertEqual(res.status_code, 200, name)
+				self.assertRegex(res.json()["url"], rf"/blog/video/\d{{4}}/\d{{2}}/[0-9a-f]{{32}}\.{ext}$")
+
+	def test_non_video_rejected(self):
+		with self.settings(MEDIA_ROOT=__import__("tempfile").mkdtemp()):
+			self.assertEqual(self._upload("x.mp4", b"<script>alert(1)</script>" + b" " * 40).status_code, 400)
+			self.assertEqual(self._upload("photo.mp4", self.HEIC).status_code, 400)
+			self.assertEqual(self.client.post(reverse("blog:video_upload")).status_code, 400)
+			self.assertEqual(self.client.get(reverse("blog:video_upload")).status_code, 405)
+
+	def test_too_large_rejected(self):
+		with mock.patch("blog.views.INLINE_VIDEO_MAX_BYTES", 32):
+			self.assertEqual(self._upload("a.mp4", self.MP4).status_code, 400)
+
+	def test_only_admin(self):
+		self.client.logout()
+		self.assertNotEqual(self.client.post(reverse("blog:video_upload")).status_code, 200)
+		member = get_user_model().objects.create_user("vmem", "m@x.kr", "pw-for-tests-only")
+		self.client.force_login(member)
+		self.assertEqual(self._upload("a.mp4", self.MP4).status_code, 404)
+
+	def test_render(self):
+		html = render_tiptap_html(parse_content(tiptap({"type": "video", "attrs": {"src": "/media/blog/video/a.mp4", "caption": "<b>시연</b>"}}))[1])
+		self.assertIn('<video src="/media/blog/video/a.mp4" controls', html)
+		self.assertIn("&lt;b&gt;시연&lt;/b&gt;", html)
+		for bad in ("javascript:alert(1)", "blob:https://x/1", "data:video/mp4;base64,AA"):
+			self.assertEqual(render_tiptap_html(parse_content(tiptap({"type": "video", "attrs": {"src": bad}}))[1]), "")
+
+
 from django.utils import timezone  # noqa: E402
 
 

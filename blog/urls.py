@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/url-preview/", views.url_preview, name="url_preview"),
     path("api/math-ocr/", views.math_ocr, name="math_ocr"),
     path("api/image-upload/", views.image_upload, name="image_upload"),
+    path("api/video-upload/", views.video_upload, name="video_upload"),
     # 카테고리 목록 (Studio › Categories 에서 만든 카테고리, 주소 = slug). 다른 주소와 안 겹치게 맨 끝
     path("<slug:slug>/", views.category_page, name="category"),
 ]

@@ -12,6 +12,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { createApi } from './api.js';
 import { parseStoredContent } from './legacy.js';
 import { Image, finalizeImageAttrs, waitForImageUploads } from './extensions/image.js';
+import { Video, finalizeVideoAttrs, waitForVideoUploads } from './extensions/video.js';
 import { LinkCard } from './extensions/link-card.js';
 import { createMathExtensions } from './extensions/math.js';
 import { SlashMenu } from './extensions/slash-menu.js';
@@ -76,6 +77,7 @@ const create = ({ element, content = '', api: apiConfig = {}, notify = () => {},
             // 정렬: 문단·제목·블록 수식 (서식 툴바와 블록 메뉴 "정렬" 에서)
             TextAlign.configure({ types: ['heading', 'paragraph', 'blockMath'], alignments: ['left', 'center', 'right', 'justify'] }),
             Image.configure({ api, notify }),
+            Video.configure({ api, notify }),
             LinkCard.configure({ api, notify }),
             ...createMathExtensions({ api, notify }),
             ...createCalloutExtensions(),
@@ -111,6 +113,7 @@ const create = ({ element, content = '', api: apiConfig = {}, notify = () => {},
     const getContent = () => {
         const doc = mapDoc(editor.getJSON(), (node) => {
             if (node.type === 'image' && node.attrs) node.attrs = finalizeImageAttrs(node.attrs);
+            if (node.type === 'video' && node.attrs) node.attrs = finalizeVideoAttrs(node.attrs);
             return node;
         });
         return { format: CONTENT_FORMAT, version: CONTENT_VERSION, doc };
@@ -119,6 +122,7 @@ const create = ({ element, content = '', api: apiConfig = {}, notify = () => {},
     // 저장 직전: 업로드 중인 이미지 기다리기 + 예전 글에 남은 base64 이미지를 파일로 올리기
     const prepareForSave = async () => {
         await waitForImageUploads();
+        await waitForVideoUploads();
         const dataImages = [];
         editor.state.doc.descendants((node, pos) => {
             if (node.type.name === 'image' && String(node.attrs.src || '').startsWith('data:image/')) dataImages.push({ node, pos });
