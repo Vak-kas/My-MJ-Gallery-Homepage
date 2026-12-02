@@ -400,8 +400,8 @@
             const key = `${m.folder}:${m.uid}`;
             const sumText = h('span', { class: 'mjm__diag-sum', text: '이 메일 믿어도 될까? — 확인하는 중…' });
             const body = h('div', { class: 'mjm__diag-body' });
-            const box = h('details', { class: 'mjm__diag', open: store.get('mjm:diag-open', false) }, [h('summary', {}, [h('span', { class: 'mjm__diag-icon', text: '🔍' }), sumText]), body]);
-            box.addEventListener('toggle', () => store.set('mjm:diag-open', box.open));
+            // 늘 접힌 채로 시작 (한 줄 판정만) — 펼친 상태를 기억하면 메일마다 본문이 아래로 밀림
+            const box = h('details', { class: 'mjm__diag' }, [h('summary', {}, [h('span', { class: 'mjm__diag-icon', text: '🔍' }), sumText]), body]);
             const draw = (d) => {
                 box.dataset.verdict = d.verdict;
                 box.querySelector('.mjm__diag-icon').textContent = DIAG_ICON[d.verdict] || '🔍';
