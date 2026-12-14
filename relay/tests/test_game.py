@@ -847,6 +847,147 @@ class BaseballTestCase(unittest.TestCase):
 				self.assertEqual(L.status, "over")
 
 
+class MaguTestCase(unittest.TestCase):
+	"""숫자 마구: 같은 숫자를 여러 번 쓰는 숫자 야구 (3~8자리), S·B 는 정답 쪽에서 셈."""
+
+	def setup(self, digits=3, skills=True):
+		import random
+		from relay import mj_magu as B
+		self.B = B
+		logic, room = B.MaguLogic(rng=random.Random(0)), _ToRoom()
+		a, b = _Peer("a", "가"), _Peer("b", "나")
+		room.peers = {"a": a, "b": b}
+		logic.on_message(room, a, {"type": "sit", "seat": "p1"})
+		logic.on_message(room, b, {"type": "sit", "seat": "p2"})
+		logic.on_message(room, a, {"type": "options", "digits": digits, "skills": skills})
+		logic.on_message(room, a, {"type": "start"})
+		return logic, room, a, b
+
+	def play(self, logic, room, a, b, sa="111", sb="123"):
+		logic.on_message(room, a, {"type": "secret", "value": sa})
+		logic.on_message(room, b, {"type": "secret", "value": sb})
+
+	def g(self, logic, room, peer, v):
+		return logic.on_message(room, peer, {"type": "guess", "value": v})
+
+	def test_judge_counts_from_the_answer(self):
+		from relay.mj_magu import judge, marks, max_turns, skill_uses, turn_limit, valid_number
+		self.assertEqual(judge("111", "123"), (1, 2))   # 사용자가 정한 예: 정답 111 · 추측 123
+		self.assertEqual(judge("123", "111"), (1, 0))   # 뒤집으면 달라짐
+		self.assertEqual(judge("123", "132"), (1, 2))
+		self.assertEqual(judge("123", "456"), (0, 0))
+		self.assertEqual(judge("77112", "77777"), (2, 0))   # 한 숫자만 부르면 S = 그 숫자의 개수
+		self.assertEqual(judge("12345678", "12345678"), (8, 0))
+		self.assertEqual(marks("112", "211"), ["B", "S", "B"])
+		self.assertTrue(valid_number("111", 3))
+		self.assertTrue(valid_number("00000000", 8))
+		self.assertFalse(valid_number("11", 3))
+		self.assertFalse(valid_number("1a1", 3))
+		self.assertFalse(valid_number("１１１", 3))   # 전각 숫자는 안 받음
+		self.assertEqual([skill_uses(n) for n in range(3, 9)], [1, 1, 2, 2, 3, 3])
+		self.assertEqual([turn_limit(n) for n in range(3, 9)], [60, 60, 60, 60, 90, 90])
+		self.assertEqual([max_turns(n) for n in range(3, 9)], [25, 25, 30, 30, 40, 40])
+
+	def test_digits_option_and_duplicates(self):
+		logic, room, a, b = self.setup(digits=8)
+		self.assertEqual(logic.digits, 8)
+		logic.on_message(room, a, {"type": "resign"})
+		for bad in (2, 9, "5", True, None):
+			logic.on_message(room, a, {"type": "options", "digits": bad})
+			self.assertEqual(logic.digits, 8)
+		logic.on_message(room, a, {"type": "options", "digits": 3})
+		logic.on_message(room, a, {"type": "start"})
+		self.assertIn("숫자 3개", logic.on_message(room, a, {"type": "secret", "value": "11"})[1])
+		self.play(logic, room, a, b)
+		self.assertEqual(logic.status, "playing")
+		self.assertEqual(self.g(logic, room, a, "111"), (True, None))   # 정답 123 · 추측 111
+		self.assertEqual((logic.history["p1"][-1]["s"], logic.history["p1"][-1]["b"]), (1, 0))
+		self.assertEqual(self.g(logic, room, b, "123"), (True, None))   # 정답 111 · 추측 123
+		self.assertEqual((logic.history["p2"][-1]["s"], logic.history["p2"][-1]["b"]), (1, 2))
+		snap = logic.snapshot(room, "b")
+		self.assertEqual((snap["my_secret"], snap["secrets"], snap["skill_uses"], snap["turn_limit"]), ("123", None, 1, 60))
+		self.assertIsNone(logic.snapshot(room, "x")["my_secret"])   # 구경꾼은 못 봄
+
+	def test_count_and_scout_skills(self):
+		logic, room, a, b = self.setup()
+		self.play(logic, room, a, b, sa="111", sb="747")
+		self.assertIn("숫자 하나", logic.on_message(room, a, {"type": "skill", "id": "count"})[1])
+		self.assertEqual(logic.on_message(room, a, {"type": "skill", "id": "count", "digit": "7"}), (True, None))
+		intel = [d for d, to, _ in room.sent if d.get("type") == "intel"]
+		self.assertIn("7 는 2개", intel[-1]["text"])
+		self.assertEqual([to for d, to, _ in room.sent if d.get("type") == "intel"], ["a"])   # 쓴 사람에게만
+		self.assertEqual(logic.known["p1"], {"in": ["7"], "out": [], "count": {"7": 2}})
+		self.assertIn("한 턴에 하나", logic.on_message(room, a, {"type": "skill", "id": "scout"})[1])
+		self.g(logic, room, a, "000")
+		self.g(logic, room, b, "000")
+		self.assertIn("다 썼어요", logic.on_message(room, a, {"type": "skill", "id": "count", "digit": "4"})[1])   # 3자리는 1번
+		self.assertEqual(logic.on_message(room, a, {"type": "skill", "id": "scout"}), (True, None))
+		self.assertEqual(logic.known["p1"]["count"], {"7": 2, "4": 1})   # 정찰은 아직 모르는 숫자를 개수와 함께
+		self.assertIsNone(logic.snapshot(room, "b")["known"].get("count", {}).get("7"))
+
+	def test_skill_uses_grow_with_digits_and_shield_blocks(self):
+		logic, room, a, b = self.setup(digits=7)
+		self.play(logic, room, a, b, sa="1111111", sb="7477474")
+		for turn in range(3):
+			self.assertEqual(logic.on_message(room, a, {"type": "skill", "id": "count", "digit": str(turn)}), (True, None))
+			self.g(logic, room, a, "0000000")
+			if turn == 0:
+				self.assertEqual(logic.on_message(room, b, {"type": "skill", "id": "shield"}), (True, None))
+			self.g(logic, room, b, "0000000")
+		self.assertIn("한 판에 3번", logic.on_message(room, a, {"type": "skill", "id": "count", "digit": "9"})[1])
+		self.assertEqual(logic.known["p1"]["count"], {"0": 0, "2": 0})   # 두 번째(1)는 방패에 막힘
+		self.assertFalse(logic.shield["p2"])
+
+	def test_swap_allows_duplicate_digit(self):
+		logic, room, a, b = self.setup()
+		self.play(logic, room, a, b, sa="123", sb="456")
+		self.assertIn("다른 숫자", logic.on_message(room, a, {"type": "skill", "id": "swap", "pos": 0, "digit": "1"})[1])
+		self.assertEqual(logic.on_message(room, a, {"type": "skill", "id": "swap", "pos": 0, "digit": "3"}), (True, None))
+		self.assertEqual(logic.secret["p1"], "323")   # 내 숫자에 이미 있는 숫자로도 바꿀 수 있음
+		self.assertEqual(logic.history["p2"][-1], {"swap": True})
+
+	def test_bot_finds_consistent_candidates(self):
+		import random
+		from relay import mj_magu as B
+		for digits in (3, 4, 6, 8):
+			L = B.MaguLogic(rng=random.Random(digits))
+			L.digits, secret = digits, "7" * (digits - 2) + "07"
+			L.history["p1"] = [{"guess": g, "s": B.judge(secret, g)[0], "b": B.judge(secret, g)[1], "hidden": False, "pos": None}
+							   for g in ("7" * digits, "0" * digits, "70" * (digits // 2) + "7" * (digits % 2))]
+			if digits <= B.EXACT_DIGITS:
+				cands = L.candidates("p1")
+				self.assertIn(secret, cands)
+				self.assertTrue(all(c.count("7") == digits - 1 and c.count("0") == 1 for c in cands))
+			else:
+				guess, cost = L.search("p1", budget=2.0)
+				self.assertEqual(cost, 0)
+				self.assertEqual((guess.count("7"), guess.count("0")), (digits - 1, 1))
+
+	def test_bots_finish_every_length(self):
+		import random
+		from relay import mj_magu as B
+		for digits in range(3, 9):
+			for seed in range(4):
+				L = B.MaguLogic(rng=random.Random(seed))
+				L.digits, L.bot_level = digits, ("easy", "normal", "hard", "hard")[seed]
+				r = _ToRoom()
+				for s in L.SEATS:
+					L.seats[s], L.names[s] = f"bot:{s}", "봇"
+					L.bots.add(s)
+					L.secret[s] = "".join(L.rng.choice(B.DIGITS) for _ in range(digits))
+				L._begin_play(r)
+				for _ in range(400):
+					if L.status != "playing":
+						break
+					L.bot_act(r)
+				self.assertEqual(L.status, "over", (digits, seed))
+				self.assertTrue(all(L.used[s].count(k) <= B.skill_uses(digits) for s in L.SEATS for k in B.SKILLS))
+
+	def test_registered_as_a_game_kind(self):
+		from relay import mj_game
+		self.assertEqual((mj_game.LOGICS["magu"].__name__, mj_game.LOGICS["magu"].kind), ("MaguLogic", "magu"))
+
+
 class AugOmokMoreCardsTestCase(unittest.TestCase):
 	setup = AugOmokTestCase.setup
 	mv = AugOmokTestCase.mv

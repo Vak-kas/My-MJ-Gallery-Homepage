@@ -174,6 +174,15 @@ GAMES = [
 		"category": "versus",
 	},
 	{
+		"slug": "magu",
+		"url_name": "games:magu",
+		"icon": "🥎",
+		"title": "숫자 마구",
+		"description": "같은 숫자를 여러 번 써도 되는 숫자 야구 — 3~8자리. 정답이 111 인데 123 을 부르면 1S 2B! 🔍정찰·🔢개수 세기·🔀바꿔치기·🌫안개·🛡방패 등 스킬 8종(자리가 길수록 여러 번), 컴퓨터와도. 링크로 초대, 로그인 없이 닉네임만.",
+		"tags": ["1:1", "실시간", "컴퓨터"],
+		"category": "versus",
+	},
+	{
 		"slug": "battleship",
 		"url_name": "games:battleship",
 		"icon": "🏴‍☠️",
