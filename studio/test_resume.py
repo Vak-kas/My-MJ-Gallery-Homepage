@@ -221,6 +221,28 @@ class ResumeBuilderTests(TestCase):
             self.client.post(reverse("studio:resume_profile_save"), {"photo": SimpleUploadedFile("a.jpg", b"<script>x</script>")})
             self.assertEqual(ResumeProfile.load().photo.name, prof.photo.name)
 
+    def test_author_role_and_newest_certificate_first(self):
+        from datetime import date
+
+        from studio.models import Certification, Publication
+        from studio.resume_build import author_role
+
+        mine = ("홍길동", "Gildong Hong")
+        self.assertEqual(author_role("홍길동, 김철수*, 이영희*", mine), "주저자")
+        self.assertEqual(author_role("GilDong Hong, C. Kim, and Y. Lee", mine), "주저자")
+        self.assertEqual(author_role("김철수, 홍길동*", mine), "공저자")
+        self.assertEqual(author_role("C. Kim and Gildong Hong", mine), "공저자")
+        self.assertEqual(author_role("김철수, 이영희", mine), "")
+        self.assertEqual(author_role("", mine), "")
+        Publication.objects.filter(id=self.pub.id).update(authors="홍길동, 김철수")
+        Publication.objects.filter(id=self.hidden.id).update(authors="김철수, 홍길동", publication_type="domestic")
+        Certification.objects.create(name="옛 자격", acquired_date=date(2021, 7, 1), order=0)
+        Certification.objects.create(name="새 자격", acquired_date=date(2026, 6, 1), order=1)
+        sheet = self.client.get(reverse("studio:resume_builder")).content.decode().split('id="rb-sheet"')[1]
+        self.assertIn("국제 · 주저자", sheet)
+        self.assertIn("국내 · 공저자", sheet)
+        self.assertLess(sheet.index("새 자격"), sheet.index("옛 자격"))
+
     def test_word_file_has_the_same_content(self):
         from io import BytesIO
 

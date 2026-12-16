@@ -38,6 +38,23 @@ def age_on(birth, today=None):
 	return today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
 
 
+def _plain(name):
+	"""이름 견주기용: 글자·숫자만, 소문자로 ("MinJae Seo*" → "minjaeseo")."""
+	return "".join(ch for ch in (name or "").lower() if ch.isalnum())
+
+
+def author_role(authors, my_names):
+	"""저자 목록에서 내가 맨 앞이면 '주저자', 뒤에 있으면 '공저자', 없으면 ''."""
+	mine = {_plain(n) for n in my_names if _plain(n)}
+	people = [_plain(part.strip().removeprefix("and ")) for part in (authors or "").replace(";", ",").replace(" and ", ", ").split(",")]
+	people = [p for p in people if p]
+	if not mine or not people:
+		return ""
+	if people[0] in mine:
+		return "주저자"
+	return "공저자" if any(p in mine for p in people[1:]) else ""
+
+
 def _section(key, title, columns, items, wide=None):
 	"""columns: 표 머리글. items: [{"id", "cells": [...], "desc": [줄…]}] — cells[0] 은 기간·날짜, cells[1] 은 이름."""
 	return {"key": key, "title": title, "columns": columns, "items": items, "wide": wide or 1}
@@ -46,6 +63,13 @@ def _section(key, title, columns, items, wide=None):
 def all_sections():
 	"""넣을 수 있는 것 전부 (숨김 포함 — 이력서는 나만 봄)."""
 	out = []
+	info = BasicInfo.objects.first()
+	my_names = (info.korean_name, info.english_name) if info else ()
+
+	def pub_kind(p):
+		place = "국제" if p.publication_type == "international" else "국내"
+		return " · ".join(x for x in (place, author_role(p.authors, my_names)) if x) + ("" if p.status == "published" else f" ({p.get_status_display()})")
+
 	out.append(_section("edu", "학력사항", ["기간", "학교명", "전공", "졸업 여부", "학점"], [
 		{"id": f"edu-{e.id}", "cells": [_period(e.start_date, e.end_date, e.status == "enrolled" and not e.end_date), e.school_name, e.major,
 		                                 " ".join(x for x in (e.get_degree_display() if e.degree != "none" else "", e.get_status_display()) if x), e.gpa],
@@ -64,10 +88,11 @@ def all_sections():
 		 "desc": ([p.subtitle] if p.subtitle else []) + _lines(p.role, 3) + _lines(p.results, 3)} for p in Project.objects.all()], wide=1))
 	out.append(_section("pub", "논문 · 발표", ["발표일", "제목", "게재처", "구분"], [
 		{"id": f"pub-{p.id}", "cells": [_ym(p.date) or p.get_status_display(), p.title, p.venue,
-		                                 " ".join((p.get_publication_type_display(), p.get_publication_kind_display())) + ("" if p.status == "published" else f" ({p.get_status_display()})")],
+		                                 pub_kind(p)],
 		 "desc": [p.authors] if p.authors else []} for p in Publication.objects.all()], wide=1))
 	out.append(_section("cert", "자격 · 어학", ["취득일", "자격 · 시험", "점수 · 등급", "발행처"], [
-		{"id": f"cert-{c.id}", "cells": [_ym(c.acquired_date), c.name, c.score, c.issuer], "desc": []} for c in Certification.objects.all()]))
+		{"id": f"cert-{c.id}", "cells": [_ym(c.acquired_date), c.name, c.score, c.issuer], "desc": []}
+		for c in sorted(Certification.objects.all(), key=lambda c: (c.acquired_date is not None, c.acquired_date or date.min), reverse=True)]))   # 최근 것이 위로
 	out.append(_section("award", "수상", ["수상일", "대회 · 행사", "수상 내용", "주최"], [
 		{"id": f"award-{a.id}", "cells": [_ym(a.date), a.title, a.award_name, a.organizer], "desc": _lines(a.description, 2)} for a in Award.objects.all()]))
 	out.append(_section("activity", "대외활동", ["기간", "활동", "기관", "역할"], [
