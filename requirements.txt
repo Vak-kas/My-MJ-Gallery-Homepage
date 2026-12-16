@@ -17,3 +17,4 @@ aiohttp==3.12.15
 
 # 웹메일 받은 메일 진단: DKIM 서명 직접 검증 (dnspython 도 같이 설치됨)
 dkimpy==1.1.8
+python-docx==1.2.0

@@ -144,3 +144,94 @@ class PrivacyTests(ResumeTestBase):
             body = self.client.get(path).content.decode(errors="ignore")
             for secret in ("비밀자기소개-가나다", "비밀문항-라마바", "국문 이력서", "이력서.pdf"):
                 self.assertNotIn(secret, body, path)
+
+
+class ResumeBuilderTests(TestCase):
+    """이력서 만들기 — Studio 자료를 양식에 채워 화면·Word 로."""
+
+    def setUp(self):
+        from datetime import date
+
+        from studio.models import BasicInfo, Education, Publication
+
+        self.admin = get_user_model().objects.create_superuser("root", "root@example.com", "pw-12345678")
+        self.client.force_login(self.admin)
+        BasicInfo.objects.create(korean_name="홍길동", english_name="Gildong Hong")
+        self.edu = Education.objects.create(school_name="한국대학교", major="전자공학과", degree="master", status="enrolled", start_date=date(2025, 3, 1), gpa="4.3 / 4.5")
+        self.pub = Publication.objects.create(title="빔 추적 논문", venue="IEEE ICC", date=date(2026, 6, 1))
+        self.hidden = Publication.objects.create(title="뺄 논문", venue="학회", date=date(2025, 6, 1))
+        ResumeAnswer.objects.create(key="motivation", group="essay", title="지원 동기", text="지원 동기 본문입니다.")
+
+    def test_hanja_name_is_filled_by_migration(self):
+        from studio.models import ResumeProfile
+
+        self.assertEqual(ResumeProfile.load().hanja_name, "徐旻材")
+
+    def test_admin_only_and_never_cached(self):
+        response = self.client.get(reverse("studio:resume_builder"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("noindex", response["X-Robots-Tag"])
+        self.client.logout()
+        for name in ("resume_builder", "resume_docx", "resume_photo"):
+            self.assertNotEqual(self.client.get(reverse(f"studio:{name}")).status_code, 200)
+        user = get_user_model().objects.create_user("guest", "g@example.com", "pw-12345678")
+        self.client.force_login(user)
+        self.assertNotEqual(self.client.get(reverse("studio:resume_builder")).status_code, 200)
+
+    def test_first_open_has_everything_but_essays(self):
+        page = self.client.get(reverse("studio:resume_builder")).content.decode()
+        sheet = page.split('id="rb-sheet"')[1]
+        for text in ("홍길동", "徐旻材", "한국대학교", "2025.03 ~ 현재", "빔 추적 논문", "뺄 논문"):
+            self.assertIn(text, sheet)
+        self.assertNotIn("지원 동기 본문입니다.", sheet)
+
+    def test_only_chosen_items_are_on_the_sheet(self):
+        query = f"?f=1&t=free&s=pub&s=essay&i=pub-{self.pub.id}&i=essay-{ResumeAnswer.objects.get().id}"
+        sheet = self.client.get(reverse("studio:resume_builder") + query).content.decode().split('id="rb-sheet"')[1]
+        self.assertIn("빔 추적 논문", sheet)
+        self.assertIn("지원 동기 본문입니다.", sheet)
+        self.assertNotIn("뺄 논문", sheet)
+        self.assertNotIn("전자공학과", sheet)
+
+    def test_saves_private_info_and_photo_outside_media(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        from studio.models import ResumeProfile
+
+        buf = BytesIO()
+        Image.new("RGB", (30, 40), (10, 20, 30)).save(buf, "PNG")
+        with tempfile.TemporaryDirectory() as tmp, override_settings(PRIVATE_MEDIA_ROOT=tmp):
+            response = self.client.post(reverse("studio:resume_profile_save"), {
+                "hanja_name": "徐旻材", "birth_date": "2000-05-05", "address": "서울", "military": "만기전역",
+                "photo": SimpleUploadedFile("../me.png", buf.getvalue()), "back": "t=free"})
+            self.assertEqual(response["Location"], "/studio/profile/resume/build/?t=free")
+            prof = ResumeProfile.load()
+            self.assertEqual((prof.address, str(prof.birth_date)), ("서울", "2000-05-05"))
+            self.assertTrue(prof.photo.name.startswith("resume/photo/") and prof.photo.name.endswith(".jpg"))
+            self.assertNotIn("me.", prof.photo.name)   # 올린 이름 대신 uuid
+            photo = self.client.get(reverse("studio:resume_photo"))
+            self.assertEqual((photo.status_code, photo["Content-Type"]), (200, "image/jpeg"))
+            b"".join(photo.streaming_content)
+            page = self.client.get(reverse("studio:resume_builder")).content.decode()
+            self.assertIn("2000.05.05 (만 ", page.split('id="rb-sheet"')[1])
+            # 그림이 아닌 파일은 받지 않음 (있던 사진은 그대로)
+            self.client.post(reverse("studio:resume_profile_save"), {"photo": SimpleUploadedFile("a.jpg", b"<script>x</script>")})
+            self.assertEqual(ResumeProfile.load().photo.name, prof.photo.name)
+
+    def test_word_file_has_the_same_content(self):
+        from io import BytesIO
+
+        from docx import Document
+
+        for query in ("", "?t=free", f"?f=1&s=pub&i=pub-{self.pub.id}"):
+            response = self.client.get(reverse("studio:resume_docx") + query)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("wordprocessingml", response["Content-Type"])
+            self.assertIn("no-store", response["Cache-Control"])
+            doc = Document(BytesIO(response.content))
+            text = "\n".join(p.text for p in doc.paragraphs) + "\n".join(c.text for t in doc.tables for r in t.rows for c in r.cells)
+            self.assertIn("빔 추적 논문", text)
+            self.assertEqual("뺄 논문" in text, "f=1" not in query)

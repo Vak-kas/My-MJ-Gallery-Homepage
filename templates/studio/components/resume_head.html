@@ -20,5 +20,6 @@
 </div>
 <div class="mt-5 flex flex-wrap gap-2">
     <a href="{% url 'studio:profile_resume' %}" class="rs-btn {% if tab == 'resume' %}go{% endif %}">📝 이력서 · 자기소개서</a>
+    <a href="{% url 'studio:resume_builder' %}" class="rs-btn">📄 이력서 만들기 (PDF · Word)</a>
     <a href="{% url 'studio:job_board' %}" class="rs-btn {% if tab == 'jobs' %}go{% endif %}">💼 지원처 · 필요한 것</a>
 </div>
