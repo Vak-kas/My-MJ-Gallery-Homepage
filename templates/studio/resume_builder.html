@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>이력서{% if doc.person.name %} — {{ doc.person.name }}{% endif %}</title>
+<style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: #e9e9ee; color: #1d1d1f; font-family: "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", sans-serif; font-size: 14px; }
+    a { color: #0066cc; text-decoration: none; }
+    .wrap { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; align-items: start; padding: 20px; }
+    /* 고르는 칸 */
+    .side { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; border-radius: 18px; background: #fff; padding: 18px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06); }
+    .side h1 { margin: 6px 0 2px; font-size: 20px; }
+    .side h2 { margin: 18px 0 6px; font-size: 12px; font-weight: 700; color: #6e6e73; }
+    .side p.help { margin: 0; font-size: 12px; line-height: 1.5; color: #8e8e93; }
+    .btn { display: inline-block; cursor: pointer; border-radius: 999px; border: 1px solid rgba(0, 0, 0, 0.12); background: #fff; padding: 8px 14px; font: inherit; font-size: 13px; color: #1d1d1f; }
+    .btn.go { border-color: #0066cc; background: #0066cc; color: #fff; font-weight: 600; }
+    .pick { display: flex; gap: 6px; }
+    .pick label { flex: 1; cursor: pointer; border-radius: 12px; border: 1px solid rgba(0, 0, 0, 0.12); padding: 8px; text-align: center; font-size: 13px; }
+    .pick input { display: none; }
+    .pick label:has(input:checked) { border-color: #0066cc; background: #eef5ff; color: #0066cc; font-weight: 600; }
+    .sec { border-top: 1px solid rgba(0, 0, 0, 0.06); padding: 6px 0; }
+    .sec > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 13.5px; font-weight: 600; }
+    .sec > summary::-webkit-details-marker { display: none; }
+    .sec > summary .n { margin-left: auto; font-size: 11.5px; font-weight: 400; color: #8e8e93; }
+    .sec .items { padding: 4px 0 4px 24px; }
+    .sec .items label { display: flex; gap: 6px; padding: 2px 0; font-size: 12.5px; line-height: 1.4; color: #3a3a3c; }
+    .sec .items label span { min-width: 0; overflow-wrap: anywhere; }
+    input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 1px 0 0; accent-color: #0066cc; }
+    .info label { display: block; margin-top: 8px; font-size: 12px; font-weight: 600; color: #6e6e73; }
+    .info input[type="text"], .info input[type="date"], .info input[type="email"] { width: 100%; margin-top: 3px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, 0.14); padding: 7px 10px; font: inherit; font-size: 13px; }
+    .msg { margin-bottom: 10px; border-radius: 10px; background: #eef9f0; padding: 8px 10px; font-size: 12.5px; color: #1a7f37; }
+    .msg.error { background: #fdecec; color: #c4271d; }
+    /* 종이 */
+    .sheet { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; padding: 15mm 16mm; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12); font-size: 9.5pt; line-height: 1.45; color: #111; }
+    .sheet h1.title { margin: 0 0 6mm; text-align: center; font-size: 20pt; letter-spacing: 0.5em; text-indent: 0.5em; }
+    .sheet h2 { margin: 6mm 0 1.6mm; font-size: 11pt; break-after: avoid; }
+    .sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .sheet th, .sheet td { border: 0.5pt solid #555; padding: 1.5mm 1.8mm; vertical-align: middle; overflow-wrap: anywhere; word-break: keep-all; }
+    .sheet th { background: #f2f2f4; font-weight: 700; text-align: center; }
+    .sheet td.c { text-align: center; }
+    .sheet td.when { white-space: nowrap; }
+    .sheet tr { break-inside: avoid; }
+    .sheet .photo { width: 30mm; padding: 1mm; text-align: center; }
+    .sheet .photo img { display: block; width: 28mm; height: 36mm; margin: 0 auto; object-fit: cover; }
+    .sheet .essay h3 { margin: 5mm 0 1.5mm; font-size: 10.5pt; break-after: avoid; }
+    .sheet .essay p { margin: 0 0 2mm; line-height: 1.7; text-align: justify; white-space: pre-wrap; }
+    .sheet .sign { margin-top: 10mm; text-align: center; break-inside: avoid; }
+    /* 자유 양식 */
+    .free { display: grid; grid-template-columns: 44mm minmax(0, 1fr); gap: 8mm; }
+    .free .left img { display: block; width: 36mm; height: 46mm; object-fit: cover; border-radius: 2mm; margin-bottom: 4mm; }
+    .free .left dl { margin: 0; font-size: 8.5pt; }
+    .free .left dt { margin-top: 2.5mm; font-weight: 700; color: #666; }
+    .free .left dd { margin: 0; overflow-wrap: anywhere; }
+    .free .name { margin: 0; font-size: 22pt; line-height: 1.1; }
+    .free .sub { margin: 1mm 0 0; font-size: 10pt; color: #555; }
+    .free .lead { margin: 3mm 0 0; font-size: 10pt; }
+    .free h2 { margin: 6mm 0 2mm; border-bottom: 1pt solid #111; padding-bottom: 1mm; }
+    .free .item { margin-bottom: 2.6mm; break-inside: avoid; }
+    .free .item .top { display: flex; gap: 3mm; align-items: baseline; }
+    .free .item .top b { min-width: 0; font-size: 10pt; }
+    .free .item .rest { margin: 0.4mm 0 0; color: #444; }
+    .free .item .top .when { margin-left: auto; flex: none; font-size: 8.5pt; color: #777; white-space: nowrap; }
+    .free .item ul { margin: 0.8mm 0 0; padding-left: 4.5mm; color: #333; }
+    .empty { padding: 20mm 0; text-align: center; color: #8e8e93; }
+    @media (max-width: 1180px) { .wrap { grid-template-columns: 1fr; } .side { position: static; max-height: none; } .sheet { width: 100%; min-height: 0; padding: 8mm 6mm; overflow-x: auto; } }
+    @page { size: A4; margin: 13mm 14mm; }
+    @media print {
+        body { background: #fff; }
+        .wrap { display: block; padding: 0; }
+        .side { display: none; }
+        .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+        .sheet th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <aside class="side">
+        <a href="{% url 'studio:profile_resume' %}" style="font-size:12.5px">← Studio › Resume</a>
+        <h1>📄 이력서 만들기</h1>
+        <p class="help">Studio 에 적어 둔 내용이 그대로 들어가요. 넣을 것을 고르면 오른쪽 종이가 바로 바뀌어요. 나만 볼 수 있는 화면이에요.</p>
+        {% for message in messages %}<p class="msg {{ message.tags }}" style="margin-top:10px">{{ message }}</p>{% endfor %}
+
+        <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:6px">
+            <button type="button" class="btn go" id="rb-print">🖨 PDF 로 저장 (인쇄)</button>
+            <a class="btn" id="rb-word" href="{% url 'studio:resume_docx' %}{% if query %}?{{ query }}{% endif %}">Word 파일 받기</a>
+        </div>
+        <p class="help" style="margin-top:6px">인쇄 창에서 대상 → "PDF 로 저장", 머리글·바닥글은 끄면 깔끔해요.</p>
+
+        <form method="get" id="rb-form">
+            <input type="hidden" name="f" value="1">
+            <h2>양식</h2>
+            <div class="pick">
+                {% for key, label in doc.templates %}<label><input type="radio" name="t" value="{{ key }}" {% if doc.template == key %}checked{% endif %}>{{ label }}</label>{% endfor %}
+            </div>
+            <label style="display:flex; gap:6px; margin-top:8px; font-size:13px"><input type="checkbox" name="photo" value="1" {% if doc.person.photo %}checked{% endif %} {% if not doc.person.has_photo %}disabled{% endif %}> 증명사진 넣기{% if not doc.person.has_photo %} <span style="color:#8e8e93">(아래 인적 사항에서 올려요)</span>{% endif %}</label>
+
+            <h2>넣을 내용</h2>
+            {% for sec in doc.sections %}
+            <details class="sec">
+                <summary><input type="checkbox" name="s" value="{{ sec.key }}" {% if sec.on %}checked{% endif %} data-sec> {{ sec.title }} <span class="n">{{ sec.shown|length }} / {{ sec.items|length }} ▾</span></summary>
+                <div class="items">
+                    {% for item in sec.items %}
+                    <label><input type="checkbox" name="i" value="{{ item.id }}" {% if item.on %}checked{% endif %}><span>{{ item.cells.1 }}{% if item.cells.0 %} <small style="color:#8e8e93">{{ item.cells.0 }}</small>{% endif %}{% if item.chars %} <small style="color:#8e8e93">{{ item.chars }}자</small>{% endif %}</span></label>
+                    {% endfor %}
+                </div>
+            </details>
+            {% empty %}
+            <p class="help">아직 Studio 에 적어 둔 학력·경력이 없어요.</p>
+            {% endfor %}
+        </form>
+
+        <h2>인적 사항 <span style="font-weight:400">— 이력서에만 쓰고 공개 화면에는 나오지 않아요</span></h2>
+        <details class="info" {% if not doc.person.birth %}open{% endif %}>
+            <summary class="btn" style="display:inline-block; list-style:none">✏️ 고치기</summary>
+            <form method="post" action="{% url 'studio:resume_profile_save' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="back" value="{{ query }}">
+                <label>한자 이름<input type="text" name="hanja_name" maxlength="30" value="{{ doc.person.profile.hanja_name }}"></label>
+                <label>생년월일<input type="date" name="birth_date" value="{{ doc.person.profile.birth_date|date:'Y-m-d' }}"></label>
+                <label>휴대폰<input type="text" name="phone" maxlength="40" value="{{ doc.person.profile.phone }}" placeholder="비우면 Contact 의 전화번호"></label>
+                <label>이메일<input type="text" name="email" maxlength="120" value="{{ doc.person.profile.email }}" placeholder="비우면 Contact 의 이메일"></label>
+                <label>주소<input type="text" name="address" maxlength="200" value="{{ doc.person.profile.address }}"></label>
+                <label>병역 사항<input type="text" name="military" maxlength="120" value="{{ doc.person.profile.military }}" placeholder="예: 육군 병장 만기전역 (2020.01 ~ 2021.07)"></label>
+                <label>증명사진 (3×4){% if doc.person.has_photo %} <a href="{% url 'studio:resume_photo' %}" target="_blank" rel="noopener">지금 사진 보기</a>{% endif %}<input type="file" name="photo" accept="image/*" style="margin-top:4px; font-size:12.5px"></label>
+                {% if doc.person.has_photo %}<label style="display:flex; gap:6px; font-weight:400"><input type="checkbox" name="photo_clear"> 사진 지우기</label>{% endif %}
+                <button class="btn go" style="margin-top:10px">저장</button>
+            </form>
+        </details>
+    </aside>
+
+    <main class="sheet" id="rb-sheet">
+        {% with who=doc.person %}
+        {% if doc.template == "free" %}
+        <div class="free">
+            <div class="left">
+                {% if who.photo %}<img src="{% url 'studio:resume_photo' %}" alt="증명사진">{% endif %}
+                <dl>
+                    {% if who.birth %}<dt>생년월일</dt><dd>{{ who.birth }}</dd>{% endif %}
+                    {% if who.phone %}<dt>휴대폰</dt><dd>{{ who.phone }}</dd>{% endif %}
+                    {% if who.email %}<dt>이메일</dt><dd>{{ who.email }}</dd>{% endif %}
+                    {% if who.address %}<dt>주소</dt><dd>{{ who.address }}</dd>{% endif %}
+                    {% if who.military %}<dt>병역</dt><dd>{{ who.military }}</dd>{% endif %}
+                </dl>
+            </div>
+            <div>
+                <h1 class="name">{{ who.name }}</h1>
+                <p class="sub">{{ who.english }}{% if who.english and who.affiliation %} · {% endif %}{{ who.affiliation }}</p>
+                {% if who.headline %}<p class="lead">{{ who.headline }}</p>{% endif %}
+                {% for sec in doc.shown %}
+                {% if sec.essay %}
+                <div class="essay">{% for item in sec.shown %}<h3>{{ item.cells.1 }}</h3><p>{{ item.text }}</p>{% endfor %}</div>
+                {% else %}
+                <h2>{{ sec.title }}</h2>
+                {% for item in sec.shown %}
+                <div class="item">
+                    <div class="top"><b>{{ item.cells.1 }}</b>{% if item.cells.0 %}<span class="when">{{ item.cells.0 }}</span>{% endif %}</div>
+                    {% if item.rest %}<p class="rest">{{ item.rest }}</p>{% endif %}
+                    {% if item.desc %}<ul>{% for line in item.desc %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+                </div>
+                {% endfor %}
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <h1 class="title">이력서</h1>
+        <table>
+            <colgroup><col style="width:22mm"><col><col style="width:22mm"><col>{% if who.photo %}<col style="width:32mm">{% endif %}</colgroup>
+            <tr><th>성명</th><td>{{ who.name }}</td><th>한자</th><td>{{ who.hanja }}</td>{% if who.photo %}<td class="photo" rowspan="5"><img src="{% url 'studio:resume_photo' %}" alt="증명사진"></td>{% endif %}</tr>
+            <tr><th>영문</th><td>{{ who.english }}</td><th>생년월일</th><td>{{ who.birth }}</td></tr>
+            <tr><th>휴대폰</th><td>{{ who.phone }}</td><th>이메일</th><td>{{ who.email }}</td></tr>
+            <tr><th>병역</th><td>{{ who.military }}</td><th>소속</th><td>{{ who.affiliation }}</td></tr>
+            <tr><th>주소</th><td colspan="3">{{ who.address }}</td></tr>
+        </table>
+        {% for sec in doc.shown %}
+        {% if sec.essay %}
+        <div class="essay"><h2>{{ sec.title }}</h2>{% for item in sec.shown %}<h3>{{ item.cells.1 }}</h3><p>{{ item.text }}</p>{% endfor %}</div>
+        {% else %}
+        <h2>{{ sec.title }}</h2>
+        <table>
+            <colgroup>{% for col in sec.columns %}{% if col %}<col {% if forloop.first %}style="width:31mm"{% elif not sec.columns.0 and forloop.counter == 2 %}style="width:36mm"{% elif forloop.counter0 == sec.wide %}style="width:{% if sec.columns|length > 4 %}30{% else %}38{% endif %}%"{% endif %}>{% endif %}{% endfor %}</colgroup>
+            <tr>{% for col in sec.columns %}{% if col %}<th>{{ col }}</th>{% endif %}{% endfor %}</tr>
+            {% for item in sec.shown %}
+            <tr>{% for cell in item.cells %}{% if not forloop.first or sec.columns.0 %}<td class="{% if forloop.first %}c when{% elif forloop.counter0 != sec.wide %}c{% endif %}">{{ cell }}</td>{% endif %}{% endfor %}</tr>
+            {% endfor %}
+        </table>
+        {% endif %}
+        {% endfor %}
+        <p class="sign">위 내용은 사실과 다름없음을 확인합니다.<br><br>{{ doc.today|date:"Y년 n월 j일" }} &nbsp;&nbsp; {{ who.name }}</p>
+        {% endif %}
+        {% if not doc.shown %}<p class="empty">넣을 내용을 왼쪽에서 골라 주세요.</p>{% endif %}
+        {% endwith %}
+    </main>
+</div>
+<script>
+(() => {
+    const form = document.getElementById('rb-form');
+    // 묶음 체크박스는 접기·펼치기와 따로 동작
+    form.querySelectorAll('[data-sec]').forEach((box) => box.addEventListener('click', (e) => e.stopPropagation()));
+    let timer = null;
+    form.addEventListener('change', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            // 펼쳐 둔 묶음과 스크롤 위치를 기억했다가 새로 그린 뒤 되돌림
+            try {
+                sessionStorage.setItem('mj-resume-open', JSON.stringify([...form.querySelectorAll('details.sec[open] [data-sec]')].map((b) => b.value)));
+                sessionStorage.setItem('mj-resume-scroll', String(document.querySelector('.side').scrollTop));
+            } catch (e) { /* 무시 */ }
+            form.submit();
+        }, 350);
+    });
+    try {
+        const open = JSON.parse(sessionStorage.getItem('mj-resume-open') || '[]');
+        form.querySelectorAll('details.sec').forEach((d) => { if (open.includes(d.querySelector('[data-sec]').value)) d.open = true; });
+        document.querySelector('.side').scrollTop = Number(sessionStorage.getItem('mj-resume-scroll') || 0);
+    } catch (e) { /* 무시 */ }
+    document.getElementById('rb-print').addEventListener('click', () => window.print());
+})();
+</script>
+</body>
+</html>

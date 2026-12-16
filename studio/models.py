@@ -509,6 +509,26 @@ def _resume_storage():
     return private_storage()
 
 
+class ResumeProfile(models.Model):
+    """이력서 양식에만 쓰는 인적 사항 (한 줄만 둠). 공개 화면·AI 어디에도 보내지 않음. 사진은 private_media/ 에."""
+
+    hanja_name = models.CharField("한자 이름", max_length=30, blank=True)
+    birth_date = models.DateField("생년월일", blank=True, null=True)
+    phone = models.CharField("휴대폰", max_length=40, blank=True)
+    email = models.CharField("이메일", max_length=120, blank=True)
+    address = models.CharField("주소", max_length=200, blank=True)
+    military = models.CharField("병역 사항", max_length=120, blank=True)
+    photo = models.ImageField("증명사진", upload_to="resume/photo/", storage=_resume_storage, max_length=255, blank=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return "ResumeProfile"
+
+    @classmethod
+    def load(cls):
+        return cls.objects.order_by("id").first() or cls.objects.create()
+
+
 class ResumeFile(models.Model):
     """이력서 파일. 공개 URL 이 없고 관리자 전용 뷰로만 내려받음."""
 
