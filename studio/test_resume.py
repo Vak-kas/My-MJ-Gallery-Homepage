@@ -206,8 +206,9 @@ class ResumeBuilderTests(TestCase):
         with tempfile.TemporaryDirectory() as tmp, override_settings(PRIVATE_MEDIA_ROOT=tmp):
             response = self.client.post(reverse("studio:resume_profile_save"), {
                 "hanja_name": "徐旻材", "birth_date": "2000-05-05", "address": "서울", "military": "만기전역",
-                "photo": SimpleUploadedFile("../me.png", buf.getvalue()), "back": "t=free"})
-            self.assertEqual(response["Location"], "/studio/profile/resume/build/?t=free")
+                "photo": SimpleUploadedFile("../me.png", buf.getvalue()), "back": "f=1&t=free&s=edu"})
+            self.assertEqual(response["Location"], "/studio/profile/resume/build/?f=1&t=free&s=edu&photo=1")   # 올린 사진이 바로 보이게
+            self.assertIn('alt="증명사진"', self.client.get(response["Location"]).content.decode())
             prof = ResumeProfile.load()
             self.assertEqual((prof.address, str(prof.birth_date)), ("서울", "2000-05-05"))
             self.assertTrue(prof.photo.name.startswith("resume/photo/") and prof.photo.name.endswith(".jpg"))
@@ -220,6 +221,28 @@ class ResumeBuilderTests(TestCase):
             # 그림이 아닌 파일은 받지 않음 (있던 사진은 그대로)
             self.client.post(reverse("studio:resume_profile_save"), {"photo": SimpleUploadedFile("a.jpg", b"<script>x</script>")})
             self.assertEqual(ResumeProfile.load().photo.name, prof.photo.name)
+
+    def test_author_role_and_newest_certificate_first(self):
+        from datetime import date
+
+        from studio.models import Certification, Publication
+        from studio.resume_build import author_role
+
+        mine = ("홍길동", "Gildong Hong")
+        self.assertEqual(author_role("홍길동, 김철수*, 이영희*", mine), "주저자")
+        self.assertEqual(author_role("GilDong Hong, C. Kim, and Y. Lee", mine), "주저자")
+        self.assertEqual(author_role("김철수, 홍길동*", mine), "공저자")
+        self.assertEqual(author_role("C. Kim and Gildong Hong", mine), "공저자")
+        self.assertEqual(author_role("김철수, 이영희", mine), "")
+        self.assertEqual(author_role("", mine), "")
+        Publication.objects.filter(id=self.pub.id).update(authors="홍길동, 김철수")
+        Publication.objects.filter(id=self.hidden.id).update(authors="김철수, 홍길동", publication_type="domestic")
+        Certification.objects.create(name="옛 자격", acquired_date=date(2021, 7, 1), order=0)
+        Certification.objects.create(name="새 자격", acquired_date=date(2026, 6, 1), order=1)
+        sheet = self.client.get(reverse("studio:resume_builder")).content.decode().split('id="rb-sheet"')[1]
+        self.assertIn("국제 · 주저자", sheet)
+        self.assertIn("국내 · 공저자", sheet)
+        self.assertLess(sheet.index("새 자격"), sheet.index("옛 자격"))
 
     def test_word_file_has_the_same_content(self):
         from io import BytesIO
