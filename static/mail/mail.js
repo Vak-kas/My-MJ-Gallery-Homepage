@@ -378,7 +378,8 @@
             const files = m.attachments.filter((a) => !(a.inline && a.content_type.startsWith('image/') && m.is_html));
             const reportBox = h('div', { class: 'mjm__dmarc-holder' });
             if (files.length) readEl.append(h('div', { class: 'mjm__atts' }, [h('b', { text: `첨부 ${files.length}개` }), ...files.flatMap((a) => [
-                h('a', { class: 'mjm__att', href: a.url, download: a.filename, text: `📎 ${a.filename} (${fmtSize(a.size)})` }),
+                h('a', { class: `mjm__att${a.risk ? ` is-${a.risk.level}` : ''}`, href: a.url, download: a.filename, title: a.risk ? a.risk.reason : '', text: `${a.risk ? '⚠️' : '📎'} ${a.filename} (${fmtSize(a.size)})`,
+                    onclick: (e) => { if (a.risk && !confirm(`⚠️ ${a.filename}\n\n${a.risk.reason}\n\n그래도 내려받을까요?`)) e.preventDefault(); } }),
                 a.dmarc ? h('button', { type: 'button', class: 'mjm__mini', title: 'DMARC 집계 보고서를 사람이 읽을 수 있게', text: '📊 보고서 보기', onclick: () => dmarcCard(m, a, reportBox) }) : null,
             ])]), reportBox);
             const autoReport = /^report domain:/i.test(m.subject) && files.find((a) => a.dmarc);

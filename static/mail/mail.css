@@ -110,6 +110,8 @@ html.theme-dark .mjm__notice { background: rgba(255,196,61,.12); color: #ffd27a;
 .mjm__body { display: block; width: 100%; min-height: 160px; border: 0; background: #fff; }
 .mjm__atts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--mjm-line); font-size: 12px; }
 .mjm__att { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--mjm-line); color: var(--mjm-accent); }
+.mjm__att.is-bad { border-color: #ff3b30; background: rgba(255,59,48,.1); color: #d70015; font-weight: 600; }
+.mjm__att.is-warn { border-color: #ff9500; background: rgba(255,149,0,.1); color: #b25000; }
 .mjm__quickreply { display: flex; gap: 6px; padding: 12px 16px 18px; }
 
 /* 받은 메일 진단 · DMARC 보고서 */

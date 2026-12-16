@@ -119,6 +119,17 @@ reject = 15;
 add_header = 6;
 greylist = null;
 R
+# 실행 파일 첨부는 점수와 상관없이 거절: 문서인 척하는 실행 파일(.pdf.exe)은 기본 3점이라
+# 인증(SPF·DMARC)을 통과한 공격자 도메인에서 오면 6점(스팸함) 밑으로 들어옴
+cat > /etc/rspamd/local.d/force_actions.conf <<'R'
+rules {
+  DANGEROUS_ATTACHMENT {
+    action = "reject";
+    expression = "MIME_DOUBLE_BAD_EXTENSION | MIME_EXE_IN_GEN_SPLIT_RAR";
+    message = "Executable attachments disguised as documents are not accepted";
+  }
+}
+R
 cat > /etc/rspamd/local.d/milter_headers.conf <<'R'
 use = ["x-spamd-result", "x-spam-status"];
 R

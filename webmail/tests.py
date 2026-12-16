@@ -600,6 +600,32 @@ class DiagnoseTests(SimpleTestCase):
 		self.assertIn("evil.example", texts)            # Return-Path 다름
 		self.assertIn("암호화(TLS) 없이", texts)
 
+	def test_risky_attachment_names(self):
+		from webmail.imap import risky_attachment as risk
+		self.assertEqual(risk("PO 3301-20261127020.pdf.exe")["level"], "bad")
+		self.assertIn("문서(.pdf)인 척", risk("PO 3301-20261127020.pdf.exe")["reason"])
+		self.assertEqual(risk("Invoice.PDF.EXE ")["level"], "bad")       # 대소문자·끝 공백
+		self.assertEqual(risk("setup.exe")["level"], "bad")
+		self.assertEqual(risk("run.js.")["level"], "bad")                 # 끝에 점
+		self.assertEqual(risk("cod\u202efdp.exe")["level"], "bad")         # 글자 순서 뒤집기
+		self.assertEqual(risk("견적서.xlsm")["level"], "warn")
+		for safe in ("보고서.pdf", "a.tar.gz", "photo.final.jpg", "exe", "notes.exe.txt", "", None):
+			self.assertIsNone(risk(safe), safe)
+
+	def test_dangerous_attachment_makes_verdict_bad_even_when_auth_passes(self):
+		raw = GMAIL_HEADERS.split(b"\r\n\r\n", 1)[0] + (
+			b"\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n"
+			b"--b\r\nContent-Type: text/plain\r\n\r\nPlease find attached our purchase order.\r\n"
+			b"--b\r\nContent-Type: application/octet-stream; name=\"PO.pdf.exe\"\r\nContent-Disposition: attachment; filename=\"PO.pdf.exe\"\r\n"
+			b"Content-Transfer-Encoding: base64\r\n\r\nTVqQAAMAAAAEAAAA\r\n--b--\r\n")
+		clean = self.d.analyze(GMAIL_HEADERS, verify=False, dmarc_lookup=lambda _d: "")
+		out = self.d.analyze(raw, verify=False, dmarc_lookup=lambda _d: "")
+		self.assertEqual(clean["verdict"], "ok")
+		self.assertEqual({c["key"]: c["status"] for c in out["checks"]}["dmarc"], "ok")   # 인증은 그대로 통과
+		self.assertEqual(out["verdict"], "bad")
+		self.assertIn("첨부를 열지 말고", out["verdict_text"])
+		self.assertTrue(any("PO.pdf.exe" in c["text"] and c["status"] == "bad" for c in out["clues"]))
+
 	def test_dmarc_computed_without_our_results(self):
 		raw = b"From: a@x.example\r\nReturn-Path: <a@x.example>\r\nReceived-SPF: Pass (sender ok) envelope-from=\"a@x.example\"\r\n\r\nhi"
 		out = self.d.analyze(raw, verify=False)
