@@ -62,6 +62,7 @@ def resume_profile_save(request):
 		prof.birth_date = datetime.strptime(birth, "%Y-%m-%d").date() if birth else None
 	except ValueError:
 		messages.error(request, "생년월일은 2000-01-31 처럼 적어 주세요.")
+	added = False
 	upload = request.FILES.get("photo")
 	if post.get("photo_clear") == "on" and prof.photo:
 		prof.photo.delete(save=False)
@@ -74,9 +75,12 @@ def resume_profile_save(request):
 			if prof.photo:
 				prof.photo.delete(save=False)
 			prof.photo = content
+			added = True
 	prof.save()
 	messages.success(request, "인적 사항을 저장했어요.")
 	back = post.get("back") or ""
+	if added and "f=1" in back.split("&") and "photo=1" not in back.split("&"):
+		back += "&photo=1"   # 사진이 없을 때 고른 상태(사진 칸 꺼짐)로 돌아가면 방금 올린 사진이 안 보임
 	return redirect("/studio/profile/resume/build/" + (f"?{back}" if back and "\n" not in back and "\r" not in back else ""))
 
 

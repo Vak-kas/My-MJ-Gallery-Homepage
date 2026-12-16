@@ -206,8 +206,9 @@ class ResumeBuilderTests(TestCase):
         with tempfile.TemporaryDirectory() as tmp, override_settings(PRIVATE_MEDIA_ROOT=tmp):
             response = self.client.post(reverse("studio:resume_profile_save"), {
                 "hanja_name": "徐旻材", "birth_date": "2000-05-05", "address": "서울", "military": "만기전역",
-                "photo": SimpleUploadedFile("../me.png", buf.getvalue()), "back": "t=free"})
-            self.assertEqual(response["Location"], "/studio/profile/resume/build/?t=free")
+                "photo": SimpleUploadedFile("../me.png", buf.getvalue()), "back": "f=1&t=free&s=edu"})
+            self.assertEqual(response["Location"], "/studio/profile/resume/build/?f=1&t=free&s=edu&photo=1")   # 올린 사진이 바로 보이게
+            self.assertIn('alt="증명사진"', self.client.get(response["Location"]).content.decode())
             prof = ResumeProfile.load()
             self.assertEqual((prof.address, str(prof.birth_date)), ("서울", "2000-05-05"))
             self.assertTrue(prof.photo.name.startswith("resume/photo/") and prof.photo.name.endswith(".jpg"))
