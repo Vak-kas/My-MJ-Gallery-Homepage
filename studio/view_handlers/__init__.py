@@ -29,7 +29,8 @@ from .jobs import (
     job_todo_delete,
     job_todo_toggle,
 )
-from .resume_doc import resume_builder, resume_docx, resume_photo, resume_profile_save
+from .resume_doc import (resume_builder, resume_doc_create, resume_doc_delete, resume_doc_duplicate, resume_doc_reset, resume_doc_save, resume_doc_sync,
+                         resume_docx, resume_editor, resume_photo, resume_profile_save)
 from .resume import (
     profile_resume,
     resume_answer_create,

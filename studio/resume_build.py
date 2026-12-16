@@ -1,12 +1,15 @@
-"""이력서 만들기 — Studio 에 적어 둔 것을 이력서 한 벌로 묶는다.
+"""이력서 만들기 — Studio 에 적어 둔 것을 이력서 문서(ResumeDoc)로 만들고, 문서는 따로 고쳐 쓴다.
 
-화면(인쇄 → PDF)과 Word 파일이 같은 자료(build)를 쓴다. 양식은 두 가지:
-- table: 표 양식 (이 력 서 · 인적 사항 표 · 항목마다 표)
-- free : 자유 양식 (왼쪽 사진·연락처, 오른쪽에 항목을 글로)
+- all_sections()·person(): Studio 의 원본을 읽음 (숨김 포함 — 이력서는 나만 봄)
+- fresh_doc(): 원본으로 새 문서(JSON)를 만듦. 문서는 원본과 따로 저장되고, 문서를 고쳐도 원본은 바뀌지 않음
+- sync_doc(): 원본이 바뀐 것을 문서에 다시 들여옴 — 내가 고친 칸(처음 들여온 값 base 와 다른 칸)은 건드리지 않음
+- normalize(): 브라우저가 보낸 문서를 정해진 모양으로 다시 지음 (모르는 값·너무 큰 값은 버림)
 
-무엇을 넣을지는 주소의 값으로 정한다 (저장하지 않음 — 지원처마다 다르게 뽑아 쓰는 용도):
-  t=table|free · f=1(골랐음) · s=넣을 묶음 · i=넣을 항목("pub-3") · photo=1
-f 가 없으면 처음 연 것 — 자기소개서 글만 빼고 다 넣는다.
+문서 모양 (화면 static/studio/resume_editor.js 와 Word 가 같이 씀):
+  {v, template: table|free, file, style: {...}, sections: [
+     {id, kind: info|table|text, src, title, base_title, on, brk, head, when, tw, cols: [{label, base, k, w, a, v}],
+      rows: [{id, src, on, h, cells: [{t, a, v, b, s, h, cs, rs}], base: [...], desc: [...], base_desc: [...]}], text: [...]}]}
+  k = 원본의 몇 번째 칸인지(내가 더한 열은 None), a·v = 가로·세로 정렬, cs·rs = 합친 칸 수
 """
 
 from datetime import date
@@ -14,7 +17,6 @@ from datetime import date
 from .models import (Activity, Award, BasicInfo, Certification, Contact, Education, Internship, Leadership, Project, Publication, Research,
                      ResumeAnswer, ResumeProfile, Skill, Teaching)
 
-TEMPLATES = [("table", "표 양식"), ("free", "자유 양식")]
 
 
 def _ym(d):
@@ -135,21 +137,194 @@ def person():
 	}
 
 
-def build(params):
-	"""주소 값(QueryDict·dict) → 화면·Word 가 쓰는 한 벌. 고르는 칸을 그리려고 뺀 것도 on=False 로 같이 돌려줌."""
-	get = params.get
-	getlist = params.getlist if hasattr(params, "getlist") else (lambda k: params.get(k, []))
-	template = get("t") if get("t") in dict(TEMPLATES) else "table"
-	chosen = get("f") == "1"
-	on_sections, on_items = set(getlist("s")), set(getlist("i"))
-	sections = all_sections()
-	for sec in sections:
-		sec["on"] = sec["key"] in on_sections if chosen else not sec.get("essay")
-		for item in sec["items"]:
-			item["on"] = item["id"] in on_items if chosen else True
-			item["rest"] = " · ".join(c for c in item["cells"][2:] if c)
-		sec["shown"] = [it for it in sec["items"] if it["on"]] if sec["on"] else []
+STYLE = {
+	"mt": 15, "mr": 16, "mb": 15, "ml": 16, "font": "gothic", "size": 9.5, "lh": 1.45, "para": 2, "gap": 6,
+	"title": "이 력 서", "title_on": True, "title_size": 20, "title_align": "center", "h2": 11,
+	"page_no": False, "photo": True, "photo_w": 30, "sign": True, "sign_text": "위 내용은 사실과 다름없음을 확인합니다.\n\n{날짜}   {이름}",
+	"pad": 1.5, "bw": 0.5, "bc": "#555555", "hbg": "#f2f2f4", "hsize": 9.5, "hbold": True, "row_h": 0, "repeat": True,
+}
+FONTS = {"gothic": ("맑은 고딕", "맑은 고딕"), "batang": ("바탕", "바탕"), "arial": ("Arial", "맑은 고딕"), "times": ("Times New Roman", "바탕")}   # (영문, 한글)
+ALIGN, VALIGN = ("", "left", "center", "right"), ("", "top", "middle", "bottom")
+MAX_BYTES, MAX_SECTIONS, MAX_ROWS, MAX_COLS, MAX_TEXT = 900_000, 60, 300, 12, 6000
+
+
+def _cell(text, head=False, cs=1):
+	return {"t": text or "", "a": "", "v": "", "b": 0, "s": 0, "h": 1 if head else 0, "cs": cs, "rs": 1}
+
+
+def _row(src, texts, desc=(), heads=(), spans=None):
+	cells = [_cell(t, head=i in heads, cs=(spans or {}).get(i, 1)) for i, t in enumerate(texts)]
+	return {"id": src, "src": src, "on": True, "h": 0, "cells": cells, "base": [c["t"] for c in cells], "desc": list(desc), "base_desc": list(desc)}
+
+
+def fresh_doc():
+	"""Studio 의 지금 내용으로 만든 새 문서."""
 	who = person()
-	who["photo"] = who["has_photo"] and (get("photo") == "1" if chosen else True)
-	return {"template": template, "templates": TEMPLATES, "person": who, "sections": sections,
-	        "shown": [s for s in sections if s["shown"]], "today": date.today()}
+	info_rows = [
+		_row("info-0", ["성명", who["name"], "한자", who["hanja"]], heads=(0, 2)),
+		_row("info-1", ["영문", who["english"], "생년월일", who["birth"]], heads=(0, 2)),
+		_row("info-2", ["휴대폰", who["phone"], "이메일", who["email"]], heads=(0, 2)),
+		_row("info-3", ["병역", who["military"], "소속", who["affiliation"]], heads=(0, 2)),
+		_row("info-4", ["주소", who["address"], "", ""], heads=(0,), spans={1: 3}),
+	]
+	sections = [{"id": "info", "kind": "info", "src": "info", "title": "인적 사항", "base_title": "인적 사항", "on": True, "brk": False, "head": False, "when": False, "tw": 100,
+	             "cols": [{"label": "", "base": "", "k": i, "w": w, "a": "left" if i % 2 else "center", "v": ""} for i, w in enumerate((13, 37, 13, 37))],
+	             "rows": info_rows, "text": []}]
+	for sec in all_sections():
+		if sec.get("essay"):
+			for item in sec["items"]:
+				sections.append({"id": item["id"], "kind": "text", "src": item["id"], "title": item["cells"][1], "base_title": item["cells"][1], "on": False, "brk": False,
+				                 "head": False, "when": False, "tw": 100, "cols": [], "rows": [], "text": [ln for ln in item["text"].splitlines() if ln.strip()],
+				                 "base_text": [ln for ln in item["text"].splitlines() if ln.strip()]})
+			continue
+		labels = sec["columns"]
+		skip = 0 if labels[0] else 1   # 보유 기술은 기간 칸이 없음
+		labels = labels[skip:]
+		wide = max(0, sec["wide"] - skip)
+		widths = [19 if (i == 0 and not skip) else (34 if i == wide else 20) for i in range(len(labels))]
+		cols = [{"label": lb, "base": lb, "k": i, "w": widths[i], "a": "left" if i == wide else "center", "v": ""} for i, lb in enumerate(labels)]
+		rows = [_row(it["id"], it["cells"][skip:], it["desc"]) for it in sec["items"]]
+		sections.append({"id": sec["key"], "kind": "table", "src": sec["key"], "title": sec["title"], "base_title": sec["title"], "on": True, "brk": False, "head": True,
+		                 "when": not skip, "tw": 100, "cols": cols, "rows": rows, "text": []})
+	return {"v": 2, "template": "table", "file": f"이력서_{who['name']}" if who["name"] else "이력서", "name": who["name"], "style": dict(STYLE), "sections": sections}
+
+
+def _num(value, lo, hi, default):
+	try:
+		value = float(value)
+	except (TypeError, ValueError):
+		return default
+	if value != value:   # NaN
+		return default
+	value = min(hi, max(lo, value))
+	return int(value) if value == int(value) else round(value, 2)
+
+
+def _text(value, limit=MAX_TEXT):
+	return value[:limit] if isinstance(value, str) else ""
+
+
+def _color(value, default):
+	value = _text(value, 7)
+	return value.lower() if len(value) == 7 and value[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in value[1:]) else default
+
+
+def _pick(value, choices):
+	return value if value in choices else choices[0]
+
+
+def normalize(data):
+	"""브라우저가 보낸 문서를 정해진 모양으로 다시 지음. 모양이 아니면 ValueError."""
+	if not isinstance(data, dict) or not isinstance(data.get("sections"), list):
+		raise ValueError("문서 모양이 아니에요.")
+	st, base = data.get("style") if isinstance(data.get("style"), dict) else {}, STYLE
+	style = {
+		"mt": _num(st.get("mt"), 5, 40, base["mt"]), "mr": _num(st.get("mr"), 5, 40, base["mr"]), "mb": _num(st.get("mb"), 5, 40, base["mb"]), "ml": _num(st.get("ml"), 5, 40, base["ml"]),
+		"font": _pick(st.get("font"), tuple(FONTS)), "size": _num(st.get("size"), 6, 16, base["size"]), "lh": _num(st.get("lh"), 1, 2.5, base["lh"]),
+		"para": _num(st.get("para"), 0, 20, base["para"]), "gap": _num(st.get("gap"), 0, 30, base["gap"]),
+		"title": _text(st.get("title"), 80), "title_on": bool(st.get("title_on")), "title_size": _num(st.get("title_size"), 8, 40, base["title_size"]),
+		"title_align": _pick(st.get("title_align"), ("center", "left", "right")), "h2": _num(st.get("h2"), 7, 24, base["h2"]),
+		"page_no": bool(st.get("page_no")), "photo": bool(st.get("photo")), "photo_w": _num(st.get("photo_w"), 15, 60, base["photo_w"]),
+		"sign": bool(st.get("sign")), "sign_text": _text(st.get("sign_text"), 600),
+		"pad": _num(st.get("pad"), 0, 8, base["pad"]), "bw": _num(st.get("bw"), 0, 4, base["bw"]), "bc": _color(st.get("bc"), base["bc"]), "hbg": _color(st.get("hbg"), base["hbg"]),
+		"hsize": _num(st.get("hsize"), 6, 16, base["hsize"]), "hbold": bool(st.get("hbold")), "row_h": _num(st.get("row_h"), 0, 60, 0), "repeat": bool(st.get("repeat")),
+	}
+	sections, seen = [], set()
+
+	def uid(value, prefix):
+		value = _text(value, 40) or prefix
+		while value in seen:
+			value += "x"
+		seen.add(value)
+		return value
+
+	def lines(value, count=60):
+		return [_text(x) for x in value if isinstance(x, str)][:count] if isinstance(value, list) else []
+
+	for sec in data["sections"][:MAX_SECTIONS]:
+		if not isinstance(sec, dict):
+			continue
+		cols = [{"label": _text(c.get("label"), 200), "base": _text(c.get("base"), 200), "k": c.get("k") if isinstance(c.get("k"), int) and not isinstance(c.get("k"), bool) else None,
+		         "w": _num(c.get("w"), 1, 1000, 20), "a": _pick(c.get("a"), ALIGN), "v": _pick(c.get("v"), VALIGN)}
+		        for c in (sec.get("cols") if isinstance(sec.get("cols"), list) else [])[:MAX_COLS] if isinstance(c, dict)]
+		rows = []
+		for row in (sec.get("rows") if isinstance(sec.get("rows"), list) else [])[:MAX_ROWS]:
+			if not isinstance(row, dict):
+				continue
+			cells = [{"t": _text(c.get("t")), "a": _pick(c.get("a"), ALIGN), "v": _pick(c.get("v"), VALIGN), "b": 1 if c.get("b") else 0, "s": _num(c.get("s"), 0, 30, 0),
+			          "h": 1 if c.get("h") else 0, "cs": int(_num(c.get("cs"), 1, MAX_COLS, 1)), "rs": int(_num(c.get("rs"), 1, MAX_ROWS, 1))}
+			         for c in (row.get("cells") if isinstance(row.get("cells"), list) else [])[:len(cols)] if isinstance(c, dict)]
+			cells += [_cell("") for _ in range(len(cols) - len(cells))]
+			rows.append({"id": uid(row.get("id"), "r"), "src": _text(row.get("src"), 40), "on": bool(row.get("on")), "h": _num(row.get("h"), 0, 80, 0), "cells": cells,
+			             "base": [x if isinstance(x, str) else None for x in (row.get("base") if isinstance(row.get("base"), list) else [])][:len(cols)],
+			             "desc": lines(row.get("desc"), 12), "base_desc": lines(row.get("base_desc"), 12)})
+		sections.append({"id": uid(sec.get("id"), "s"), "kind": _pick(sec.get("kind"), ("table", "info", "text")), "src": _text(sec.get("src"), 40),
+		                 "title": _text(sec.get("title"), 200), "base_title": _text(sec.get("base_title"), 200), "on": bool(sec.get("on")), "brk": bool(sec.get("brk")),
+		                 "head": bool(sec.get("head")), "when": bool(sec.get("when")), "tw": _num(sec.get("tw"), 30, 100, 100), "cols": cols, "rows": rows,
+		                 "text": lines(sec.get("text"), 200), "base_text": lines(sec.get("base_text"), 200)})
+	return {"v": 2, "template": _pick(data.get("template"), ("table", "free")), "file": _text(data.get("file"), 80).replace("/", " ").replace("\\", " ").strip(),
+	        "name": _text(data.get("name"), 60), "style": style, "sections": sections}
+
+
+def sync_doc(data):
+	"""원본(Studio)의 지금 내용을 문서에 다시 들여옴. 돌려주는 값: (문서, {"updated", "added"}).
+
+	내가 고치지 않은 칸(base 와 같은 칸)만 새 값으로 바꾸고, 고친 칸은 그대로 둠. 원본에 새로 생긴 항목은 뺀 채(on=False)로 더함.
+	"""
+	doc, fresh = normalize(data), fresh_doc()
+	by_src = {s["src"]: s for s in fresh["sections"]}
+	updated = added = 0
+	have = set()
+	for sec in doc["sections"]:
+		src = by_src.get(sec["src"]) if sec["src"] else None
+		if src is None:
+			continue
+		have.add(sec["src"])
+		if sec["title"] == sec["base_title"] and sec["title"] != src["title"]:
+			sec["title"] = src["title"]
+			updated += 1
+		sec["base_title"] = src["title"]
+		if sec["kind"] == "text":
+			if sec["text"] == sec["base_text"] and sec["text"] != src["text"]:
+				sec["text"] = list(src["text"])
+				updated += 1
+			sec["base_text"] = list(src["text"])
+			continue
+		for col in sec["cols"]:
+			if col["k"] is None or col["k"] >= len(src["cols"]):
+				continue
+			new = src["cols"][col["k"]]["label"]
+			if col["label"] == col["base"] and col["label"] != new:
+				col["label"] = new
+				updated += 1
+			col["base"] = new
+		rows = {r["src"]: r for r in src["rows"]}
+		mine = set()
+		for row in sec["rows"]:
+			new = rows.get(row["src"]) if row["src"] else None
+			if new is None:
+				continue
+			mine.add(row["src"])
+			row["base"] += [None] * (len(sec["cols"]) - len(row["base"]))
+			for j, col in enumerate(sec["cols"]):
+				if col["k"] is None or col["k"] >= len(new["cells"]):
+					continue
+				value = new["cells"][col["k"]]["t"]
+				if row["cells"][j]["t"] == row["base"][j] and row["cells"][j]["t"] != value:
+					row["cells"][j]["t"] = value
+					updated += 1
+				row["base"][j] = value
+			if row["desc"] == row["base_desc"] and row["desc"] != new["desc"]:
+				row["desc"] = list(new["desc"])
+			row["base_desc"] = list(new["desc"])
+		for row in src["rows"]:
+			if row["src"] in mine:
+				continue
+			cells = [dict(row["cells"][c["k"]]) if c["k"] is not None and c["k"] < len(row["cells"]) else _cell("") for c in sec["cols"]]
+			sec["rows"].append({**row, "on": False, "cells": cells, "base": [c["t"] if col["k"] is not None else None for c, col in zip(cells, sec["cols"])]})
+			added += 1
+	for sec in fresh["sections"]:
+		if sec["src"] not in have:
+			doc["sections"].append({**sec, "on": False})
+			added += 1
+	return normalize(doc), {"updated": updated, "added": added}
