@@ -529,6 +529,24 @@ class ResumeProfile(models.Model):
         return cls.objects.order_by("id").first() or cls.objects.create()
 
 
+class ResumeDoc(models.Model):
+    """이력서 문서 한 벌 (전체 이력서 · 연구직 지원용 …). Studio 의 원본에서 만들어 따로 고쳐 쓰는 사본 — 고쳐도 원본은 안 바뀜.
+
+    data 의 모양은 studio/resume_build.py 머리말. 공개 화면·AI 어디에도 보내지 않음.
+    """
+
+    name = models.CharField(max_length=80)
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+
+    def __str__(self):
+        return self.name
+
+
 class ResumeFile(models.Model):
     """이력서 파일. 공개 URL 이 없고 관리자 전용 뷰로만 내려받음."""
 
