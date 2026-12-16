@@ -263,6 +263,7 @@
 - **필터·검색·정렬**: 전체 / 안 읽음 / 별표 / 첨부 칩, 최신·오래된 순, 검색칸(보낸 사람·제목·본문, UTF-8) + ⚙ 상세 검색(보낸 사람·받는 사람·제목·본문 낱말·기간), 전체 선택 ▾(모두·읽은·안 읽은·별표) 뒤 읽음/안 읽음/⭐/이동/스팸/삭제 일괄
 - **읽기**: 툴바(이전·다음 메일, 답장·**전체 답장**·전달, ⭐, 이동, 스팸, 삭제, ⋯ 안 읽음·보낸 사람 주소 복사·**원본 보기**·인쇄). HTML 메일은 정화기(`webmail/sanitize.py`: 스크립트·폼·iframe·on* 속성·javascript: 제거, 허용 태그만)로 걸러 **스크립트 금지 sandbox iframe + CSP** 안에 표시, 외부 그림은 추적 방지로 기본 차단("그림 보기"), 본문 안 그림(cid:)은 첨부로 연결, 첨부 다운로드(이미지 외엔 octet-stream, nosniff). 삭제·이동하면 다음 메일로 넘어감
 - **🔍 받은 메일 진단**(읽기 화면 제목 아래, 메일을 열 때마다 한 줄 판정만 보이게 접힌 채로 시작 — 오른쪽 "더보기 ▾" 를 눌러야 전체가 펼쳐짐(펼친 상태를 기억하지 않아 본문이 밀리지 않음), `/mail/api/diagnose/`, `webmail/diagnose.py`): "이 메일 믿어도 될까?" 를 ✅/⚠️/❌ 한 줄로, 펼치면 쉬운 말 설명
+  - **위험한 첨부 경고**: 첨부 파일 이름만 보고(내용은 열지 않음) 열면 바로 실행되는 파일(.exe·.scr·.js·.vbs·.lnk·.iso 등)·문서인 척하는 실행 파일(`견적서.pdf.exe`)·글자 순서를 뒤집는 숨은 문자는 ❌, 매크로 문서(.docm·.xlsm)는 ⚠️ 단서로 올림. 보낸 사람 인증(SPF·DKIM·DMARC)을 다 통과해도 판정은 "위험해요 — 첨부를 열지 말고 지우세요". 읽기 화면의 첨부 칩도 빨갛게 ⚠️ 로 바뀌고 누르면 이유를 보여 주며 한 번 더 물음 (`webmail/imap.py risky_attachment`)
   - **SPF**(보낸 서버가 그 도메인이 허락한 곳인지) · **DKIM**(보내는 도중 내용이 바뀌지 않았는지 — 전자 도장) · **DMARC**(보이는 보낸 사람 주소가 진짜 그 도메인인지, 도메인 정책 p=reject/quarantine/none 도 표시) · **ARC**(전달·메일링 리스트를 거친 메일의 이전 기록)
   - 판정에는 **우리 서버(rspamd)가 적은** `Authentication-Results`(위에서 두 번째 Received 전까지, 또는 authserv-id 가 우리 도메인)와 `Received-SPF` 만 씀. 보낸 쪽이 미리 적어 넣을 수 있는 다른 서버의 결과는 "참고" 로만
   - **DKIM 직접 검증**: 서버에 `dkimpy` 가 있으면 DNS 공개키로 서명을 다시 확인해 "본문이 바뀌지 않았어요" / "본문이 바뀌었어요" 를 보여 줌(서명 3개까지). 우리 서버 결과가 없으면 SPF·DKIM 결과와 From 도메인 정렬(relaxed, `co.kr` 같은 두 단계 접미사 고려)로 DMARC 를 직접 계산
@@ -573,6 +574,7 @@ GitHub Actions 워크플로우: [.github/workflows/deploy.yml](.github/workflows
 
 ### 7.x 메일 서버
 서버에 메일함 하나(`mjseo@smjgallery.kr`): Postfix(받기·보내기) + Dovecot(IMAP 993) + OpenDKIM + rspamd (+ Roundcube `mail.smjgallery.kr`, 예비용 — 평소엔 사이트 안 `/mail/` 웹메일을 씀). 사이트의 가입 인증·비밀번호 재설정 메일도 여기로 나간다(`.env` `EMAIL_HOST=localhost`, `EMAIL_PORT=25`, `EMAIL_USE_TLS=False`). 설치·DNS·AWS 25번 포트 해제 순서는 [scripts/mailserver/README.md](scripts/mailserver/README.md). 메일함은 `.env` `MAIL_BACKUP_DIR` 로 S3 백업에 포함. 확인은 `manage.py send_test_mail 주소`.
+- **실행 파일 첨부는 점수와 상관없이 거절**: rspamd `local.d/force_actions.conf` 가 문서인 척하는 실행 파일(`MIME_DOUBLE_BAD_EXTENSION`, 예 `.pdf.exe`)과 쪼갠 RAR 안 실행 파일을 받을 때 바로 거절(보낸 서버에 554). 기본 점수는 3점이라, 자기 도메인으로 SPF·DMARC 를 통과한 공격 메일이 6점(스팸함) 밑으로 들어온 적이 있음(2026-12-16, 5.90점). 이미 운영 중인 서버에는 그 파일만 만들고 `rspamadm configtest` → `systemctl reload rspamd`
 
 ## 8) 참고한 사이트
 

@@ -16,7 +16,7 @@ from email.utils import getaddresses, parsedate_to_datetime
 from django.conf import settings
 from django.utils import timezone
 
-from .imap import _decode
+from .imap import _decode, risky_attachment
 
 OK, WARN, BAD, NONE = "ok", "warn", "bad", "none"
 _RANK = {OK: 0, NONE: 1, WARN: 2, BAD: 3}
@@ -396,6 +396,14 @@ def analyze(raw, verify=True, dnsfunc=None, dmarc_lookup=None):
 		clues.append({"status": BAD, "text": f"우리 도메인({from_dom})에서 보낸 척하지만 우리 서버 도장·허락이 확인되지 않아요.",
 		              "detail": "내 주소를 사칭한 메일일 수 있어요."})
 
+	# 위험한 첨부 (이름만 봄) — 인증을 다 통과해도 첨부가 악성일 수 있음
+	for part in msg.walk():
+		filename = None if part.is_multipart() else _decode(part.get_filename() or "")
+		risk = risky_attachment(filename) if filename else None
+		if risk:
+			clues.append({"status": risk["level"], "text": f"첨부 '{filename[:80]}' — {risk['reason']}",
+			              "detail": "보낸 사람 인증(SPF·DKIM·DMARC)은 '그 주소에서 온 게 맞다'는 것만 알려 줘요. 공격자가 자기 도메인으로 보내면 인증은 통과해요."})
+
 	hops, total = route(msg)
 	no_tls = [h for h in hops if h["from"] and not h["tls"] and not h["local"]]
 	if no_tls:
@@ -406,6 +414,8 @@ def analyze(raw, verify=True, dnsfunc=None, dmarc_lookup=None):
 	worst = max(statuses, key=lambda s: _RANK[s]) if statuses else NONE
 	if worst == OK or (worst == NONE and dmarc_res == "pass"):
 		verdict = (OK, "믿어도 돼요 — 보낸 사람 주소가 진짜고, 오는 길에 바뀌지 않았어요.")
+	elif worst == BAD and any(c["status"] == BAD and c["text"].startswith("첨부 '") for c in clues):
+		verdict = (BAD, "위험해요 — 실행 파일이 첨부돼 있어요. 첨부를 열지 말고 지우세요.")
 	elif worst == BAD:
 		verdict = (BAD, "조심하세요 — 사칭이거나 내용이 바뀐 메일일 수 있어요. 링크·첨부를 열지 마세요.")
 	elif worst == WARN:

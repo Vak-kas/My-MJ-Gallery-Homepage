@@ -142,6 +142,33 @@ _ATTACH_RE = re.compile(rb'"attachment"|\("name"|\("NAME"|"filename"', re.I)
 _PREVIEW_INLINE_RE = re.compile(rb'PREVIEW (?:\(FUZZY\) )?"((?:[^"\\]|\\.)*)"')
 
 
+# 열면 바로 실행되는 파일 (윈도우 실행 파일·스크립트·바로가기·설치 파일·디스크 이미지 등)
+RUNNABLE_EXT = {
+	"exe", "scr", "com", "pif", "bat", "cmd", "msi", "msp", "cpl", "dll", "jar", "js", "jse", "vbs", "vbe", "wsf", "wsh", "hta",
+	"ps1", "lnk", "reg", "chm", "iso", "img", "vhd", "vhdx", "apk", "app", "dmg", "pkg", "sh", "command",
+}
+# 매크로가 들어갈 수 있는 문서
+MACRO_EXT = {"docm", "xlsm", "pptm", "dotm", "xlsb", "xlam"}
+# 실행 파일 앞에 붙여 문서인 척하는 데 쓰는 확장자 (invoice.pdf.exe)
+_DECOY_EXT = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "hwp", "hwpx", "txt", "jpg", "jpeg", "png", "gif", "zip", "csv", "rtf"}
+
+
+def risky_attachment(filename):
+	"""첨부 파일 이름만 보고 위험한지 → {"level": "bad"|"warn", "reason": 쉬운 말} 또는 None. 내용은 열어 보지 않음."""
+	name = re.sub(r"[\s.\u200b-\u200f\u202a-\u202e\u2066-\u2069]+$", "", (filename or "").strip().lower())
+	if "\u202e" in (filename or ""):
+		return {"level": "bad", "reason": "파일 이름에 글자 순서를 뒤집는 숨은 문자가 들어 있어요. 확장자를 속이는 수법이에요."}
+	parts = name.rsplit(".", 2)
+	ext = parts[-1] if len(parts) > 1 else ""
+	if ext in RUNNABLE_EXT:
+		if len(parts) == 3 and parts[1] in _DECOY_EXT:
+			return {"level": "bad", "reason": f"문서(.{parts[1]})인 척하지만 실제로는 실행 파일(.{ext})이에요. 악성코드에서 흔한 위장이에요."}
+		return {"level": "bad", "reason": f"열면 바로 실행되는 파일(.{ext})이에요. 보낸 사람을 확실히 알 때만 여세요."}
+	if ext in MACRO_EXT:
+		return {"level": "warn", "reason": f"매크로가 들어갈 수 있는 문서(.{ext})예요. 열더라도 '콘텐츠 사용'은 누르지 마세요."}
+	return None
+
+
 @dataclass
 class Attachment:
 	index: int
@@ -443,7 +470,7 @@ class Mailbox:
 			"references": (msg.get("References") or "").strip(),
 			"text": text, "html": html,
 			"attachments": [{"index": a.index, "filename": a.filename, "content_type": a.content_type, "size": a.size,
-			                 "content_id": a.content_id, "inline": a.inline} for a in attachments],
+			                 "content_id": a.content_id, "inline": a.inline, "risk": risky_attachment(a.filename)} for a in attachments],
 		}
 
 	def attachment(self, folder, uid, index):
