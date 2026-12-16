@@ -3,6 +3,7 @@
 - SPF·DKIM·DMARC: 우리 서버(rspamd)가 적은 Authentication-Results·Received-SPF, DKIM-Signature 의 d= 와 From 도메인 일치, ARC.
 - DKIM 은 dkimpy 가 있으면 서버에서 직접 다시 검증(DNS 공개키) → "본문이 바뀌지 않았는지" 확인.
 - 전달 경로: Received 를 시간순으로 펼쳐 단계별 걸린 시간·TLS 여부. IP 는 마지막 자리를 가림.
+- 우리 서버는 Authentication-Results 를 안 남기고 스팸 필터 점수표(X-Spamd-Result)만 붙임 → 거기 적힌 SPF·DKIM·DMARC 결과와 스팸 판정을 읽음.
 - 피싱 단서: From·Reply-To·Return-Path 가 서로 다른 곳, 이름 칸에 다른 주소, 퓨니코드 도메인 등.
 """
 
@@ -96,6 +97,54 @@ def parse_auth_results(value):
 			props["policy.dmarc"] = policy_note.group(1).lower()
 		results.append({"method": m.group(1).lower(), "result": m.group(2).lower(), "props": props})
 	return serv, results
+
+
+# ---------- 스팸 필터(rspamd) 점수표 ----------
+
+_SPAMD_SPF = {"R_SPF_ALLOW": "pass", "R_SPF_FAIL": "fail", "R_SPF_SOFTFAIL": "softfail", "R_SPF_NEUTRAL": "neutral",
+              "R_SPF_NA": "none", "R_SPF_DNSFAIL": "temperror", "R_SPF_PERMFAIL": "permerror"}
+_SPAMD_DKIM = {"R_DKIM_ALLOW": "pass", "R_DKIM_REJECT": "fail", "R_DKIM_TEMPFAIL": "temperror", "R_DKIM_PERMFAIL": "permerror"}
+_SPAMD_DMARC = {"DMARC_POLICY_ALLOW": ("pass", ""), "DMARC_POLICY_REJECT": ("fail", "reject"),
+                "DMARC_POLICY_QUARANTINE": ("fail", "quarantine"), "DMARC_POLICY_SOFTFAIL": ("fail", "none")}
+SPAMD_SOURCE = "스팸 필터(rspamd)"
+
+
+def parse_spamd(msg):
+	"""우리 서버 rspamd 가 붙인 X-Spamd-Result 점수표 → {"score", "limit", "spam", "symbols": {이름: (점수, [옵션])}} 또는 None.
+	rspamd 는 밖에서 온 메일의 같은 이름 헤더를 지우고(remove = 0) 자기 것을 맨 끝에 붙이므로 마지막 것만 봄."""
+	values = msg.get_all("X-Spamd-Result") or []
+	if not values:
+		return None
+	text = _clean(values[-1])
+	total = re.search(r"\[\s*(-?\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*\]", text)
+	symbols = {}
+	for name, score, opts in re.findall(r"\b([A-Z][A-Z0-9_]{2,})\((-?\d+(?:\.\d+)?)\)\[([^\]]*)\]", text):
+		symbols[name] = (float(score), [o.strip() for o in opts.split(",") if o.strip()])
+	if not total and not symbols:
+		return None
+	status = _clean((msg.get_all("X-Spam-Status") or [""])[-1]).lower()
+	flag = _clean((msg.get_all("X-Spam") or [""])[-1]).lower()
+	return {"score": float(total.group(1)) if total else None, "limit": float(total.group(2)) if total else None,
+	        "spam": status.startswith("yes") or flag.startswith("yes"), "symbols": symbols}
+
+
+def _spamd_auth(spamd):
+	"""점수표에서 SPF·DKIM·DMARC 결과만 Authentication-Results 와 같은 꼴로."""
+	out, symbols = {}, (spamd or {}).get("symbols", {})
+	for name, result in _SPAMD_SPF.items():
+		if name in symbols:
+			out["spf"] = {"method": "spf", "result": result, "props": {}}
+	for name, result in _SPAMD_DKIM.items():
+		if name in symbols:
+			dom = (symbols[name][1] or [""])[0].split(":")[0].strip().lower()
+			out["dkim"] = {"method": "dkim", "result": result, "props": {"header.d": dom} if dom else {}}
+	for name, (result, policy_p) in _SPAMD_DMARC.items():
+		if name in symbols:
+			opts = symbols[name][1]
+			if not policy_p and len(opts) > 1 and opts[-1].lower() in ("reject", "quarantine", "none"):
+				policy_p = opts[-1].lower()
+			out["dmarc"] = {"method": "dmarc", "result": result, "props": {"policy.dmarc": policy_p} if policy_p else {}}
+	return out
 
 
 def _received_spf(value):
@@ -272,6 +321,15 @@ def analyze(raw, verify=True, dnsfunc=None, dmarc_lookup=None):
 	dkim_ar, dkim_serv = pick("dkim")
 	dmarc_ar, dmarc_serv = pick("dmarc")
 	rspf = _received_spf(msg.get("Received-SPF")) if msg.get("Received-SPF") else None
+	# 우리 서버가 Authentication-Results 를 안 남겼으면 스팸 필터 점수표의 결과를 씀 (서버 설정상 점수표만 붙음)
+	spamd = parse_spamd(msg)
+	from_spamd = _spamd_auth(spamd)
+	if not spf_ar and not (rspf and rspf["result"]) and "spf" in from_spamd:
+		spf_ar, spf_serv = from_spamd["spf"], SPAMD_SOURCE
+	if not dkim_ar and "dkim" in from_spamd:
+		dkim_ar, dkim_serv = from_spamd["dkim"], SPAMD_SOURCE
+	if not dmarc_ar and "dmarc" in from_spamd:
+		dmarc_ar, dmarc_serv = from_spamd["dmarc"], SPAMD_SOURCE
 	mailfrom = (spf_ar or {}).get("props", {}).get("smtp.mailfrom") or (rspf or {}).get("mailfrom") or return_path
 	mailfrom_dom = domain_of(mailfrom) if "@" in (mailfrom or "") else (mailfrom or "").lower()
 
@@ -396,6 +454,12 @@ def analyze(raw, verify=True, dnsfunc=None, dmarc_lookup=None):
 		clues.append({"status": BAD, "text": f"우리 도메인({from_dom})에서 보낸 척하지만 우리 서버 도장·허락이 확인되지 않아요.",
 		              "detail": "내 주소를 사칭한 메일일 수 있어요."})
 
+	if spamd and spamd["spam"]:
+		top = sorted(((v[0], k) for k, v in spamd["symbols"].items() if v[0] > 0), reverse=True)[:4]
+		score = f" (점수 {spamd['score']:g})" if spamd["score"] is not None else ""
+		clues.append({"status": BAD, "text": f"우리 스팸 필터가 스팸으로 판정했어요{score}.",
+		              "detail": "점수를 올린 항목: " + " · ".join(f"{k} +{s:g}" for s, k in top) if top else "여러 단서를 합친 점수가 기준을 넘었어요."})
+
 	# 위험한 첨부 (이름만 봄) — 인증을 다 통과해도 첨부가 악성일 수 있음
 	for part in msg.walk():
 		filename = None if part.is_multipart() else _decode(part.get_filename() or "")
@@ -427,6 +491,7 @@ def analyze(raw, verify=True, dnsfunc=None, dmarc_lookup=None):
 	return {
 		"verdict": verdict[0], "verdict_text": verdict[1],
 		"from": from_addr, "from_domain": from_dom, "reply_to": reply_addr, "return_path": return_path,
+		"spam": bool(spamd and spamd["spam"]), "spam_score": spamd["score"] if spamd else None,
 		"checks": checks, "clues": clues, "route": hops, "route_total": total,
 		"foreign_results": [{"by": s, "results": [f"{r['method']}={r['result']}" for r in res]} for s, res in foreign][:5],
 		"dkim_verified": verified is not None, "dkimpy_missing": bool(verify and sigs and verified is None), "dmarc_policy": policy_p,

@@ -626,6 +626,33 @@ class DiagnoseTests(SimpleTestCase):
 		self.assertIn("첨부를 열지 말고", out["verdict_text"])
 		self.assertTrue(any("PO.pdf.exe" in c["text"] and c["status"] == "bad" for c in out["clues"]))
 
+	def test_reads_spam_filter_table_when_no_auth_results(self):
+		raw = (
+			"Return-Path: <someone612@gmail.com>\r\n"
+			"Received: from mail.smjgallery.kr by seo with LMTP id e5; Sun, 13 Dec 2026 09:06:18 +0900\r\n"
+			"Received: from server1.example.cl (server1.example.cl [203.0.113.18]) by mail.smjgallery.kr (Postfix) with ESMTPS id 26; Sun, 13 Dec 2026 09:06:17 +0900 (KST)\r\n"
+			"X-Spamd-Result: default: False [-9.00 / 15.00]; R_SPF_ALLOW(-0.20)[+a]; DMARC_POLICY_ALLOW(-0.50)[gmail.com,none]\r\n"   # 보낸 쪽이 끼워 넣은 가짜
+			"Reply-To: info@other.example\r\nFrom: Some One<someone612@gmail.com>\r\nTo: mjseo@smjgallery.kr\r\n"
+			"Subject: Re: Important Investment Discussion\r\nDate: 13 Dec 2026 07:06:11 +0700\r\n"
+			"X-Spamd-Result: default: False [6.30 / 15.00];\r\n\tVIOLATED_DIRECT_SPF(3.50)[];\r\n\tFAKE_REPLY(1.00)[];\r\n"
+			"\tDMARC_POLICY_SOFTFAIL(0.10)[gmail.com : No valid SPF, No valid DKIM,none];\r\n\tR_SPF_SOFTFAIL(0.00)[~all];\r\n\tR_DKIM_NA(0.00)[]\r\n"
+			"X-Spam-Status: Yes, score=6.30\r\nX-Spam: Yes\r\n\r\nhello\r\n").encode()
+		out = self.d.analyze(raw, verify=False)
+		checks = {c["key"]: c for c in out["checks"]}
+		self.assertEqual((checks["spf"]["status"], checks["spf"]["source"]), ("warn", "스팸 필터(rspamd)"))   # 맨 끝(우리 서버) 것만 믿음
+		self.assertEqual(checks["dmarc"]["status"], "bad")
+		self.assertIn("지켜보기만", checks["dmarc"]["detail"])
+		self.assertEqual((out["verdict"], out["spam"], out["spam_score"]), ("bad", True, 6.3))
+		texts = " ".join(c["text"] + c["detail"] for c in out["clues"])
+		self.assertIn("스팸으로 판정했어요 (점수 6.3)", texts)
+		self.assertIn("VIOLATED_DIRECT_SPF +3.5", texts)
+		ok = self.d.analyze(raw.replace(b"X-Spam-Status: Yes, score=6.30\r\nX-Spam: Yes\r\n", b"X-Spam-Status: No, score=5.90\r\n")
+		                    .replace(b"DMARC_POLICY_SOFTFAIL(0.10)[gmail.com : No valid SPF, No valid DKIM,none]", b"DMARC_POLICY_ALLOW(-0.50)[gmail.com,quarantine]")
+		                    .replace(b"R_SPF_SOFTFAIL(0.00)[~all]", b"R_SPF_ALLOW(-0.20)[+a]").replace(b"Reply-To: info@other.example\r\n", b""), verify=False)
+		self.assertEqual({c["key"]: c["status"] for c in ok["checks"]}["dmarc"], "ok")
+		self.assertFalse(ok["spam"])
+		self.assertIsNone(self.d.parse_spamd(__import__("email").message_from_bytes(GMAIL_HEADERS)))
+
 	def test_dmarc_computed_without_our_results(self):
 		raw = b"From: a@x.example\r\nReturn-Path: <a@x.example>\r\nReceived-SPF: Pass (sender ok) envelope-from=\"a@x.example\"\r\n\r\nhi"
 		out = self.d.analyze(raw, verify=False)
