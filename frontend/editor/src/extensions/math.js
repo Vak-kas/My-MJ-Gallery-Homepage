@@ -11,6 +11,17 @@ const KATEX_OPTIONS = { throwOnError: false };
 
 let closeActive = null;
 
+// 수식 칸에 붙여넣은 글이 \[ … \] · $$ … $$ 로 싸여 있으면 → {blocks: [안쪽 …]} (여러 개면 수식 여러 줄),
+// \( … \) · $ … $ 하나로 싸여 있으면 → {inline: 안쪽}. 싸개 밖에 다른 글이 섞여 있으면 null (그대로 둠)
+const WRAPPED_BLOCK = /\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$/g;
+export const parseWrapped = (raw) => {
+    const text = (raw || '').trim();
+    const blocks = [...text.matchAll(WRAPPED_BLOCK)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
+    if (blocks.length && !text.replace(WRAPPED_BLOCK, '').trim()) return { blocks };
+    const m = text.match(/^\\\(([\s\S]+)\\\)$/) || text.match(/^\$([^$]+)\$$/);
+    return m && m[1].trim() ? { inline: m[1].trim() } : null;
+};
+
 // pos 위치의 수식 노드를 편집하는 팝오버
 export const openMathEditor = (editor, pos, { isNew = false } = {}) => {
     closeActive?.();
@@ -27,6 +38,23 @@ export const openMathEditor = (editor, pos, { isNew = false } = {}) => {
     const ocrBtn = h('button', { type: 'button', class: 'mj-chip', text: '📷 수식 이미지 인식' });
 
     const renderPreview = () => {
+        // 싸개(\[ \] 등)째 붙여넣은 것: 하나면 싸개를 벗기고, 여러 개면 수식 여러 줄로 보여 줌
+        const wrapped = parseWrapped(input.value);
+        if (wrapped?.inline) input.value = wrapped.inline;
+        if (wrapped?.blocks) {
+            type = 'blockMath';
+            if (wrapped.blocks.length === 1) input.value = wrapped.blocks[0];
+            else {
+                modeBtn.textContent = `블록 수식 ${wrapped.blocks.length}개로 들어가요`;
+                preview.classList.remove('is-empty');
+                preview.replaceChildren(...wrapped.blocks.map((latex) => {
+                    const row = h('div');
+                    try { katex.render(latex, row, { ...KATEX_OPTIONS, displayMode: true }); } catch (err) { row.textContent = err.message; }
+                    return row;
+                }));
+                return;
+            }
+        }
         const latex = input.value.trim();
         modeBtn.textContent = type === 'blockMath' ? '블록 수식 ↔ 인라인' : '인라인 수식 ↔ 블록';
         if (!latex) {
@@ -71,6 +99,11 @@ export const openMathEditor = (editor, pos, { isNew = false } = {}) => {
         const current = editor.state.doc.nodeAt(at);
         const latex = input.value.trim();
         const chain = editor.chain();
+        const many = commit ? parseWrapped(latex)?.blocks : null;
+        if (many && many.length > 1) {   // \[ … \] 여러 개 → 블록 수식 여러 개
+            chain.insertContentAt({ from: at, to: at + current.nodeSize }, many.map((x) => ({ type: 'blockMath', attrs: { latex: x } }))).focus().run();
+            return;
+        }
         if (commit && latex) {
             if (type !== current.type.name) {
                 // 인라인 → 블록이면 문단이 자동으로 나뉘고, 블록 → 인라인이면 새 문단에 담김
@@ -107,6 +140,7 @@ export const openMathEditor = (editor, pos, { isNew = false } = {}) => {
         }
     });
     modeBtn.addEventListener('click', () => {
+        if ((parseWrapped(input.value)?.blocks || []).length > 1) return;
         type = type === 'blockMath' ? 'inlineMath' : 'blockMath';
         renderPreview();
     });
