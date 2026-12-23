@@ -1,5 +1,8 @@
-// 수식: $x^2$ → 인라인 수식, 빈 줄에서 "$$ " → 블록 수식, 클릭하면 편집 팝오버(실시간 미리보기 + OCR)
+// 수식: $x^2$ · \(x^2\) → 인라인 수식, 빈 줄에서 "$$ " · "\[ " → 블록 수식, 클릭하면 편집 팝오버(실시간 미리보기 + OCR)
+// 붙여넣기: ChatGPT 같은 곳에서 복사한 \[ … \] · $$ … $$ · \( … \) · $ … $ 와 화면에 그려진 수식(KaTeX)도 수식으로 바뀜
 import { InputRule } from '@tiptap/core';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics';
 import katex from 'katex';
 import { dismissOnOutside, h, placeFloating } from '../dom.js';
@@ -152,6 +155,116 @@ export const insertMath = (editor, kind) => {
     if (found !== null) openMathEditor(editor, found, { isNew: true });
 };
 
+// ── 붙여넣은 글 속의 수식 ──
+// 글 안의 \( … \) 와 $ … $ ("$5 and $10" 같은 금액은 빼려고 $ 안쪽 앞뒤에 공백이 없을 때만)
+const INLINE_MATH = /\\\((.+?)\\\)|(?<![\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g;
+const BLOCK_MARKS = [['\\[', '\\]'], ['$$', '$$']];
+
+// "a \(x\) b" → [{text: 'a '}, {latex: 'x'}, {text: ' b'}]
+export const splitInlineMath = (text) => {
+    const parts = [];
+    let last = 0;
+    for (const m of text.matchAll(INLINE_MATH)) {
+        const latex = (m[1] ?? m[2]).trim();
+        if (!latex) continue;
+        if (m.index > last) parts.push({ text: text.slice(last, m.index) });
+        parts.push({ latex });
+        last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push({ text: text.slice(last) });
+    return parts;
+};
+
+// 문단들(글만) → 블록 수식이 시작되는 문단이면 {latex, used: 쓴 문단 수}. "\[ … \]" 가 한 문단이거나 여러 줄(문단)에 걸쳐 있음
+export const blockMathAt = (lines, i) => {
+    const first = lines[i];
+    if (first == null) return null;
+    for (const [open, close] of BLOCK_MARKS) {
+        if (!first.startsWith(open)) continue;
+        const body = [first.slice(open.length)];
+        for (let j = i; j < lines.length && j < i + 80 && lines[j] != null; j++) {
+            if (j > i) body.push(lines[j]);
+            const cur = body[body.length - 1];
+            if (cur.trimEnd().endsWith(close) && (j > i || cur.trim().length >= close.length)) {
+                body[body.length - 1] = cur.trimEnd().slice(0, -close.length);
+                const latex = body.map((x) => x.trim()).filter(Boolean).join('\n');
+                return latex ? { latex, used: j - i + 1 } : null;
+            }
+        }
+    }
+    return null;
+};
+
+const transformPastedMath = (fragment, schema) => {
+    const { inlineMath, blockMath } = schema.nodes;
+    let blocks = 0, changed = false;
+    const inline = (node) => {
+        const out = [];
+        node.forEach((child) => {
+            if (!child.isText || child.marks.some((m) => m.type.spec.code)) return out.push(child);
+            const parts = splitInlineMath(child.text);
+            if (!parts.some((p) => p.latex)) return out.push(child);
+            changed = true;
+            parts.forEach((p) => out.push(p.latex ? inlineMath.create({ latex: p.latex }) : schema.text(p.text, child.marks)));
+        });
+        return node.copy(Fragment.fromArray(out));
+    };
+    const walk = (frag) => {
+        const kids = [];
+        frag.forEach((k) => kids.push(k));
+        // 글만 든 문단은 그 글, 아니면 null (수식 묶음이 끊기는 자리)
+        const lines = kids.map((k) => (k.type.name === 'paragraph' && !k.type.spec.code ? k.textBetween(0, k.content.size, '\n', '\n').trim() : null));
+        const out = [];
+        for (let i = 0; i < kids.length; i++) {
+            const kid = kids[i];
+            const found = blockMathAt(lines, i);
+            if (found) {
+                out.push(blockMath.create({ latex: found.latex }));
+                blocks++;
+                i += found.used - 1;
+            } else if (kid.type.spec.code) out.push(kid);
+            else if (kid.isTextblock) out.push(inline(kid));
+            else if (kid.content.size) out.push(kid.copy(walk(kid.content)));
+            else out.push(kid);
+        }
+        return Fragment.fromArray(out);
+    };
+    const result = walk(fragment);
+    return { fragment: result, blocks, changed: changed || blocks > 0 };
+};
+
+// 화면에 그려진 수식(KaTeX)을 복사해 온 HTML → 우리 수식 노드의 HTML 로 (LaTeX 원문은 annotation 에 들어 있음)
+const katexHtmlToMath = (html) => {
+    if (!html.includes('katex')) return html;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    let hit = false;
+    const swap = (el, block) => {
+        const latex = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
+        if (!latex) return;
+        const node = doc.createElement(block ? 'div' : 'span');
+        node.setAttribute('data-type', block ? 'block-math' : 'inline-math');
+        node.setAttribute('data-latex', latex);
+        el.replaceWith(node);
+        hit = true;
+    };
+    doc.querySelectorAll('.katex-display').forEach((el) => swap(el, true));
+    doc.querySelectorAll('.katex').forEach((el) => swap(el, false));
+    return hit ? doc.body.innerHTML : html;
+};
+
+const mathPastePlugin = () => new Plugin({
+    key: new PluginKey('mjMathPaste'),
+    props: {
+        transformPastedHTML: (html) => katexHtmlToMath(html),
+        transformPasted: (slice, view) => {
+            if (view.state.selection.$from.parent.type.spec.code) return slice;   // 코드 블록 안에서는 글자 그대로
+            const { fragment, blocks, changed } = transformPastedMath(slice.content, view.state.schema);
+            if (!changed) return slice;
+            return blocks ? new Slice(fragment, 0, 0) : new Slice(fragment, slice.openStart, slice.openEnd);
+        },
+    },
+});
+
 export const createMathExtensions = ({ api, notify }) => {
     let editorRef = null;
     const onClick = (node, pos) => editorRef && openMathEditor(editorRef, pos);
@@ -174,7 +287,17 @@ export const createMathExtensions = ({ api, notify }) => {
                         state.tr.replaceWith(from, range.to, this.type.create({ latex: match[2] }));
                     },
                 }),
+                // \(x\) → 인라인 수식
+                new InputRule({
+                    find: /\\\(([^\n]+?)\\\)$/,
+                    handler: ({ state, range, match }) => {
+                        if (match[1].trim()) state.tr.replaceWith(range.from, range.to, this.type.create({ latex: match[1].trim() }));
+                    },
+                }),
             ];
+        },
+        addProseMirrorPlugins() {
+            return [...(this.parent?.() || []), mathPastePlugin()];
         },
     }).configure({ onClick, katexOptions: KATEX_OPTIONS });
 
@@ -182,7 +305,7 @@ export const createMathExtensions = ({ api, notify }) => {
         addInputRules() {
             return [
                 new InputRule({
-                    find: /^\$\$\s$/,
+                    find: /^(?:\$\$|\\\[)\s$/,
                     handler: ({ state, range }) => {
                         const $from = state.doc.resolve(range.from);
                         if ($from.parent.type.name !== 'paragraph') return null;
