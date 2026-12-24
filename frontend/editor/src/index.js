@@ -26,6 +26,23 @@ const CONTENT_FORMAT = 'tiptap';
 const CONTENT_VERSION = 1;
 
 // -> 입력 시 → 로 바꿈 (코드 블록 안에서는 동작하지 않음)
+// 코드 블록 안에서 ⌘/Ctrl+A → 그 코드만 고름. 이미 다 골라져 있으면 한 번 더 눌러 글 전체
+const CodeSelectAll = Extension.create({
+    name: 'codeSelectAll',
+    priority: 1000,
+    addKeyboardShortcuts() {
+        return {
+            'Mod-a': ({ editor }) => {
+                const { $from, $to, from, to } = editor.state.selection;
+                if (!$from.parent.type.spec.code || !$from.sameParent($to)) return false;
+                const start = $from.start(), end = $from.end();
+                if (start === end || (from === start && to === end)) return false;
+                return editor.commands.setTextSelection({ from: start, to: end });
+            },
+        };
+    },
+});
+
 const Arrows = Extension.create({
     name: 'mjArrows',
     addInputRules() {
@@ -82,6 +99,7 @@ const create = ({ element, content = '', api: apiConfig = {}, notify = () => {},
             ...createMathExtensions({ api, notify }),
             ...createCalloutExtensions(),
             Arrows,
+            CodeSelectAll,
             SlashMenu,
             BlockHandle,
             createBubbleToolbar(),
