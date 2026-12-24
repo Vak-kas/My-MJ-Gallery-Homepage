@@ -14,10 +14,15 @@ let closeActive = null;
 // 수식 칸에 붙여넣은 글이 \[ … \] · $$ … $$ 로 싸여 있으면 → {blocks: [안쪽 …]} (여러 개면 수식 여러 줄),
 // \( … \) · $ … $ 하나로 싸여 있으면 → {inline: 안쪽}. 싸개 밖에 다른 글이 섞여 있으면 null (그대로 둠)
 const WRAPPED_BLOCK = /\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$/g;
+// "a \]\[ b" · "a $$ $$ b" → ['a', 'b'] (블록 수식 여러 개가 한 덩어리로 붙은 것)
+export const splitJoined = (latex) => (latex || '').split(/\\\]\s*\\\[|\$\$\s*\$\$/).map((x) => x.trim()).filter(Boolean);
 export const parseWrapped = (raw) => {
     const text = (raw || '').trim();
     const blocks = [...text.matchAll(WRAPPED_BLOCK)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
     if (blocks.length && !text.replace(WRAPPED_BLOCK, '').trim()) return { blocks };
+    // 바깥 싸개는 이미 벗겨지고 이음매(\]\[)만 남은 것: "a \]\[ b \]\[ c"
+    const parts = splitJoined(text.replace(/^\\\[/, '').replace(/\\\]$/, ''));
+    if (parts.length > 1) return { blocks: parts };
     const m = text.match(/^\\\(([\s\S]+)\\\)$/) || text.match(/^\$([^$]+)\$$/);
     return m && m[1].trim() ? { inline: m[1].trim() } : null;
 };
@@ -253,7 +258,7 @@ const transformPastedMath = (fragment, schema) => {
             const kid = kids[i];
             const found = blockMathAt(lines, i);
             if (found) {
-                out.push(blockMath.create({ latex: found.latex }));
+                splitJoined(found.latex).forEach((latex) => out.push(blockMath.create({ latex })));
                 blocks++;
                 i += found.used - 1;
             } else if (kid.type.spec.code) out.push(kid);
